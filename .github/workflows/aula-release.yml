@@ -9,7 +9,7 @@ on:
       force:
         description: "Apply our patch even if upstream already has the feature"
         type: choice
-        options: [none, all, multiline, code]
+        options: [none, all, opencode-session]
         default: none
       dry_run:
         description: "Only fetch and apply the patches (no install, build or publish)"
@@ -132,9 +132,10 @@ jobs:
         if: env.SKIP == '0' && env.DRYRUN != '1'
         run: |
           npx tsc --noEmit -p tsconfig.web.json
+          npx tsc --noEmit -p tsconfig.node.json
+          npx vitest run src/main/services/ai/providers
           npx vitest run src/renderer/src/exercises
-          # the highlighted-code tests live in src/renderer/src/lib and only exist while our patch is on
-          if ($env:APPLIED -match '20-code-highlight') { npx vitest run src/renderer/src/lib }
+          npx vitest run src/renderer/src/lib
 
       - name: Build and package (x64)
         if: env.SKIP == '0' && env.DRYRUN != '1'

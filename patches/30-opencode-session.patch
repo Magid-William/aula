@@ -28,7 +28,7 @@ index 576f285..73ea1c6 100644
      const s = setup([sseReply(Fixtures.openAIText), jsonReply('{"data":[{"id":"gpt"}]}')], { extraHeaders: { 'x-aula-auth-header': 'api-key' } })
      await collect(s.model, simple())
 diff --git a/src/main/services/ai/providers/openai.ts b/src/main/services/ai/providers/openai.ts
-index cdf2b5e..222f41f 100644
+index cdf2b5e..b337dda 100644
 --- a/src/main/services/ai/providers/openai.ts
 +++ b/src/main/services/ai/providers/openai.ts
 @@ -6,7 +6,7 @@
@@ -40,26 +40,28 @@ index cdf2b5e..222f41f 100644
  import { tr } from '@shared/ai/i18n'
  import { log } from '../../log'
  import { AIError, classificationText } from '../errors'
-@@ -35,6 +35,18 @@ export function applyKey(h: Headers, key: string, authHeader?: string): void {
+@@ -35,6 +35,20 @@ export function applyKey(h: Headers, key: string, authHeader?: string): void {
    else h.set('Authorization', `Bearer ${key}`)
  }
  
 +/**
 + * Id de sesión estable por conversación para OpenCode Go: la pasarela enruta y cachea por `x-opencode-session` y, si falta,
-+ * rechaza la petición con 400 «Request is missing x-opencode-session». Sale de la clave de caché del proveedor o de las dos
-+ * primeras entradas del historial, que no cambian mientras dura la conversación.
++ * rechaza la petición con 400 «Request is missing x-opencode-session». Sale de la clave de caché del proveedor o, si no
++ * hay, de una huella del mensaje de sistema y del primer mensaje de la persona (nunca se envía contenido).
 + */
 +export function openCodeSession(request: Pick<ChatRequest, 'cache' | 'messages'>): string {
 +  const given = request.cache?.key?.trim()
 +  if (given) return given.slice(0, 64)
-+  const seed = request.messages.slice(0, 2).map((m) => `${m.role}:${messageText(m)}`).join('\u0000')
-+  return `aula-${fingerprint([seed])}`
++  // el sistema (si va primero) y el primer mensaje de la persona no cambian mientras dura la conversación
++  const system = request.messages[0]?.role === 'system' ? messageText(request.messages[0]) : ''
++  const first = request.messages.find((m) => m.role === 'user')
++  return `aula-${fingerprint([system, first ? messageText(first) : ''])}`
 +}
 +
  /** OpenRouter responde 404 «No endpoints found…» cuando ningún proveedor del modelo acepta la petición. */
  export function isOpenRouterNoEndpoints(e: AIError, host: string | undefined): boolean {
    if (host !== 'openrouter.ai') return false
-@@ -100,7 +112,10 @@ export class OpenAICompatibleModel implements ChatModel {
+@@ -100,7 +114,10 @@ export class OpenAICompatibleModel implements ChatModel {
      const headers = (): Headers => {
        const h = baseHeaders(streaming, {})
        if (key) applyKey(h, key, quirks.authHeader)

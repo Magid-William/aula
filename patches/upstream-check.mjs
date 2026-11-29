@@ -7,33 +7,6 @@ import { pathToFileURL } from 'node:url'
 
 const FEATURES = [
   {
-    key: 'multiline',
-    issue: 69,
-    patch: '10-multiline-69.patch',
-    name: 'Multiline typed answers',
-    always: false,
-    check: (root) => {
-      const f = read(root, 'src/renderer/src/exercises/inputs/TextAnswerInput.tsx')
-      return f !== null && /<textarea/i.test(f) && /(metaKey|ctrlKey)/.test(f) && /'Enter'|"Enter"/.test(f)
-    }
-  },
-  {
-    key: 'code',
-    issue: 67,
-    patch: '20-code-highlight-67.patch',
-    name: 'Highlighted code in Markdown',
-    always: false,
-    check: (root) => {
-      const f = read(root, 'src/renderer/src/lib/RichText.tsx')
-      if (f === null) return false
-      return (
-        /\b(pre|code)\s*:/.test(f) ||
-        /from\s+['"][^'"]*(highlight|shiki|prism|lowlight)[^'"]*['"]/i.test(f) ||
-        /\b(CodeSurface|CodeBlock|HighlightedCode)\b/.test(f)
-      )
-    }
-  },
-  {
     key: 'opencode-session',
     issue: null,
     patch: '30-opencode-session.patch',
