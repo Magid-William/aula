@@ -1,0 +1,73 @@
+diff --git a/src/main/services/ai/providers/openai.test.ts b/src/main/services/ai/providers/openai.test.ts
+index 576f285..73ea1c6 100644
+--- a/src/main/services/ai/providers/openai.test.ts
++++ b/src/main/services/ai/providers/openai.test.ts
+@@ -264,6 +264,24 @@ describe('forma de la petición y claves', () => {
+     expect(h.usemaxcompletiontokens).toBeUndefined()
+     expect(h['x-aula-idle-timeout']).toBeUndefined()
+   })
++  it('OpenCode Go: manda x-opencode-session estable por conversación, y solo a opencode.ai', async () => {
++    const go = { baseURL: 'https://opencode.ai/inference/go/openai/v1' }
++    // la misma conversación (misma cabecera del historial) usa la misma sesión en cada turno
++    const one = await run(sseReply(Fixtures.openAIText), simple('hola'), go)
++    const two = await run(sseReply(Fixtures.openAIText), { model: '', messages: [msg.user('hola'), msg.assistant('¿qué tal?'), msg.user('sigo')] }, go)
++    const session = one.mf.requests[0].headers['x-opencode-session']
++    expect(session).toMatch(/^aula-[0-9a-f]{8,16}$/)
++    expect(two.mf.requests[0].headers['x-opencode-session']).toBe(session)
++    // otra conversación, otra sesión
++    const other = await run(sseReply(Fixtures.openAIText), simple('otra cosa'), go)
++    expect(other.mf.requests[0].headers['x-opencode-session']).not.toBe(session)
++    // fuera de OpenCode no se manda
++    const elsewhere = await run(sseReply(Fixtures.openAIText), simple('hola'))
++    expect(elsewhere.mf.requests[0].headers['x-opencode-session']).toBeUndefined()
++    // si la persona ya la configuró, manda la suya
++    const mine = await run(sseReply(Fixtures.openAIText), simple('hola'), { ...go, extraHeaders: { 'x-opencode-session': 'mía' } })
++    expect(mine.mf.requests[0].headers['x-opencode-session']).toBe('mía')
++  })
+   it('cabecera propia de la clave (Azure: api-key)', async () => {
+     const s = setup([sseReply(Fixtures.openAIText), jsonReply('{"data":[{"id":"gpt"}]}')], { extraHeaders: { 'x-aula-auth-header': 'api-key' } })
+     await collect(s.model, simple())
+diff --git a/src/main/services/ai/providers/openai.ts b/src/main/services/ai/providers/openai.ts
+index cdf2b5e..222f41f 100644
+--- a/src/main/services/ai/providers/openai.ts
++++ b/src/main/services/ai/providers/openai.ts
+@@ -6,7 +6,7 @@
+ //    (sin contar como reintento de red) y se recuerda para los pasos siguientes.
+ import type { JSONObject, JSONValue } from '@shared/ai/json'
+ import type { ChatEvent, ChatRequest, ChatResponse } from '@shared/ai/types'
+-import { msg } from '@shared/ai/types'
++import { msg, messageText, fingerprint } from '@shared/ai/types'
+ import { tr } from '@shared/ai/i18n'
+ import { log } from '../../log'
+ import { AIError, classificationText } from '../errors'
+@@ -35,6 +35,18 @@ export function applyKey(h: Headers, key: string, authHeader?: string): void {
+   else h.set('Authorization', `Bearer ${key}`)
+ }
+ 
++/**
++ * Id de sesión estable por conversación para OpenCode Go: la pasarela enruta y cachea por `x-opencode-session` y, si falta,
++ * rechaza la petición con 400 «Request is missing x-opencode-session». Sale de la clave de caché del proveedor o de las dos
++ * primeras entradas del historial, que no cambian mientras dura la conversación.
++ */
++export function openCodeSession(request: Pick<ChatRequest, 'cache' | 'messages'>): string {
++  const given = request.cache?.key?.trim()
++  if (given) return given.slice(0, 64)
++  const seed = request.messages.slice(0, 2).map((m) => `${m.role}:${messageText(m)}`).join('\u0000')
++  return `aula-${fingerprint([seed])}`
++}
++
+ /** OpenRouter responde 404 «No endpoints found…» cuando ningún proveedor del modelo acepta la petición. */
+ export function isOpenRouterNoEndpoints(e: AIError, host: string | undefined): boolean {
+   if (host !== 'openrouter.ai') return false
+@@ -100,7 +112,10 @@ export class OpenAICompatibleModel implements ChatModel {
+     const headers = (): Headers => {
+       const h = baseHeaders(streaming, {})
+       if (key) applyKey(h, key, quirks.authHeader)
+-      return mergeHeaders(h, extra)
++      mergeHeaders(h, extra)
++      // OpenCode Go: sin `x-opencode-session` la pasarela rechaza la petición; una sesión por conversación
++      if (host === 'opencode.ai' && !h.has('x-opencode-session')) h.set('x-opencode-session', openCodeSession(request))
++      return h
+     }
+     const deadlineError = () => new AIError('timeout', tr(`${p} no terminó de responder en ${wholeSeconds(timeoutSec)} s. Prueba con un modelo más rápido o una petición más corta.`,
+       `${p} didn’t finish responding in ${wholeSeconds(timeoutSec)} s. Try a faster model or a shorter request.`))

@@ -34,6 +34,14 @@ const FEATURES = [
     }
   },
   {
+    key: 'opencode-session',
+    issue: null,
+    patch: '30-opencode-session.patch',
+    name: 'OpenCode Go session header',
+    always: true,
+    check: () => false
+  },
+  {
     key: 'channel',
     issue: null,
     patch: '90-fork-channel.patch',

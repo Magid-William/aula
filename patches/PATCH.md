@@ -15,7 +15,17 @@ The installed app then updates itself from that release.
 | `20-code-highlight-67.patch` | [#67](https://github.com/luumlabs/aula/issues/67) | one `CodeSurface` for the `code` block and every Markdown fence (language label, highlight.js, copy, line numbers from 3 lines, horizontal scroll); full `block_reference("code")` for the agent | unless upstream has it |
 | `90-fork-channel.patch` | — | `electron-builder.yml` publishes to `Magid-William/aula`; `src/main/services/updates/signature.ts` trusts the fork's Ed25519 key | always |
 
-They touch disjoint files, so they apply in order `10 → 20 → 90` with `git apply --3way`.
+There is one more patch, which exists because a third party changed its rules, not because Aula lacks a
+feature: OpenCode Go now rejects any chat request without an `x-opencode-session` header (400
+`MissingSessionID`). Aula sends none, so every course step failed with
+«(400). Provider detail: Request is missing x-opencode-session». It is applied while the header is
+missing upstream.
+
+| Patch | Upstream issue | Contents | Applied |
+|---|---|---|---|
+| `30-opencode-session.patch` | — | `src/main/services/ai/providers/openai.ts` sends `x-opencode-session` to `opencode.ai`: the provider's cache key, or `aula-` plus a fingerprint of the conversation's first two messages (stable per conversation, no content sent); a header configured by hand still wins. Test in `providers/openai.test.ts` | always (drop it when upstream sends a session header) |
+
+They touch disjoint files, so they apply in order `10 → 20 → 30 → 90` with `git apply --3way`.
 Grading needs no change: `TextChecker` and the math normalizer already treat newlines as spaces.
 
 ## Before applying: does upstream already have it?

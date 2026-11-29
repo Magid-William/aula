@@ -42,12 +42,14 @@ jobs:
           for p in \
             patches/10-multiline-69.patch \
             patches/20-code-highlight-67.patch \
+            patches/30-opencode-session.patch \
             patches/90-fork-channel.patch; do
             echo "Applying $p"
             git apply --3way "$p"
           done
           grep -q 'MULTILINE_KINDS' src/renderer/src/exercises/useExercise.ts
           grep -q 'CodeSurface' src/renderer/src/lib/RichText.tsx
+          grep -q 'x-opencode-session' src/main/services/ai/providers/openai.ts
           grep -q 'owner: Magid-William' electron-builder.yml
           git diff --stat
 
@@ -58,6 +60,8 @@ jobs:
         run: |
           set -euo pipefail
           npx tsc --noEmit -p tsconfig.web.json
+          npx tsc --noEmit -p tsconfig.node.json
+          npx vitest run src/main/services/ai/providers
           npx vitest run src/renderer/src/exercises
           npx vitest run src/renderer/src/lib
 
