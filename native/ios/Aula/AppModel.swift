@@ -54,7 +54,7 @@ final class AppModel {
     /// argumento «-AulaStoreShots») la enseñan sin ella, como se ve Aula conectada al Mac.
     var showsDemoBar: Bool {
         #if DEBUG
-        return inDemo && !pageShowsDemoNotice && !ProcessInfo.processInfo.arguments.contains("-AulaStoreShots")
+        return inDemo && !pageShowsDemoNotice && !StoreShots.on
         #else
         return inDemo && !pageShowsDemoNotice
         #endif
@@ -73,6 +73,10 @@ final class AppModel {
     }
     /// El color de arriba de la página («#rrggbb»): la franja de la demostración se pinta igual.
     private(set) var pageTop: String?
+    /// Ajustes → Acerca de puede enseñar «Apoya a Aula» (con su botón para donar): solo con la tienda de Estados Unidos
+    /// (SupportLink.swift). Mientras StoreKit no contesta, no.
+    private(set) var supportLink = false
+    private var storefront: Task<Void, Never>?
     private static let themeKey = "aula.theme"
     private static var savedPageDark: Bool? {
         switch UserDefaults.standard.string(forKey: themeKey) {
@@ -81,10 +85,36 @@ final class AppModel {
         default: return nil
         }
     }
+    /// La hoja de conexión. Las capturas del App Store no la enseñan mientras se abre la demostración (solo el papel).
+    var showsConnectScreen: Bool {
+        #if DEBUG
+        if StoreShots.on, case .starting = stage { return false }
+        #endif
+        return true
+    }
     private var demo: DemoServer?
 
     /// ¿Esta copia de la app trae la demostración? (scripts/dev/ios-demo.mjs la graba antes de archivar).
-    let demoArchive: DemoArchive? = Bundle.main.url(forResource: "Demo", withExtension: "aulademo").flatMap { DemoArchive(url: $0) }
+    /// Solo comprobamos la ruta al arrancar; el archivo de ~11 MB y su índice JSON se leen en segundo plano únicamente si se abre.
+    let hasDemo: Bool = AppModel.demoURL() != nil
+    private var loadedDemoArchive: DemoArchive?
+
+    nonisolated private static func demoURL() -> URL? {
+        #if DEBUG
+        // capturas del App Store: una grabación que no va dentro de la app (Preview-*.aulademo, en Documents)
+        if let url = StoreShots.archive { return url }
+        #endif
+        return Bundle.main.url(forResource: "Demo", withExtension: "aulademo")
+    }
+
+    nonisolated private static func loadDemoArchive() -> DemoArchive? {
+        guard let url = demoURL() else { return nil }
+        let archive = DemoArchive(url: url)
+        #if DEBUG
+        if StoreShots.archive != nil, archive == nil { NSLog("[Aula] -AulaDemo: no se pudo leer %@", url.path) }
+        #endif
+        return archive
+    }
 
     private let controller = TailnetController.shared
     private var started = false
@@ -109,6 +139,15 @@ final class AppModel {
     func start() async {
         guard !started else { return }
         started = true
+        #if DEBUG
+        // capturas del App Store: la demostración sola y sin Tailscale ni StoreKit (ni aviso de red local ni pantalla de conexión)
+        if StoreShots.on { return await startDemo() }
+        #endif
+        // la tienda se mira ya, mientras la red arranca: casi siempre se sabe antes de abrir la interfaz
+        storefront = SupportLink.follow { [weak self] on in
+            guard let self, self.supportLink != on else { return }
+            self.supportLink = on
+        }
         TailnetEvents.shared.set { [weak self] event in
             Task { @MainActor in self?.handle(event) }
         }
@@ -192,15 +231,17 @@ final class AppModel {
         do {
             let endpoint = try await controller.connect(host: mac, port: 80)
             guard gen == attempt else { return }
-            let answers = await Self.isAula(port: endpoint.port, secret: endpoint.secret)
+            // Comprobar /health y fijar la cookie del túnel en paralelo ahorra un salto IPC serie antes de cargar la página.
+            async let answersTask = Self.isAula(port: endpoint.port, secret: endpoint.secret)
+            async let cookieTask: Void = Self.setGateCookie(endpoint.secret)
+            let answers = await answersTask
+            await cookieTask
             guard gen == attempt else { return }
             guard answers else {
                 stage = .macUnreachable
                 scheduleRetry()
                 return
             }
-            await Self.setGateCookie(endpoint.secret)
-            guard gen == attempt else { return }
             retry?.cancel()
             stage = .ready(URL(string: "http://127.0.0.1:\(endpoint.port)")!)
         } catch {
@@ -265,6 +306,11 @@ final class AppModel {
     /// (si cambió de puerto, la interfaz se recarga en el nuevo, en la misma pantalla).
     func cameToForeground() async {
         guard started else { return }
+        #if DEBUG
+        // capturas del App Store: la demostración no se vuelve a abrir (al arrancar se abriría dos veces, y una navegación
+        // de la primera página, por el puerto viejo, acabaría en Safari)
+        if StoreShots.on { return }
+        #endif
         // iOS pudo quitarle el puerto a la demostración mientras la app estaba suspendida: se abre en otro
         if inDemo { await startDemo() }
         await controller.applicationWillEnterForeground()
@@ -303,17 +349,39 @@ final class AppModel {
 
     /// Abre la demostración: el curso de ejemplo, servido por la propia app.
     func startDemo() async {
-        guard let demoArchive else { return }
+        let archive: DemoArchive?
+        if let cached = loadedDemoArchive {
+            archive = cached
+        } else {
+            let loaded = await Task.detached(priority: .userInitiated) { Self.loadDemoArchive() }.value
+            loadedDemoArchive = loaded
+            archive = loaded
+        }
+        guard let demoArchive = archive else { return }
         demo?.stop()
-        let server = DemoServer(archive: demoArchive, unavailable: Texts.demoUnavailable, chatReply: Texts.demoChatReply)
+        #if DEBUG
+        // capturas: una pregunta que no es la grabada recibe el texto grabado (la respuesta del tutor), no el aviso
+        let chatReply = StoreShots.on ? "" : Texts.demoChatReply
+        let route = StoreShots.routeFragment
+        // capturas: el aviso de la IA de la demostración ya visto (el material del App Store no lo enseña)
+        let query = StoreShots.on ? "?demo=1&storeshots=1" : "?demo=1"
+        #else
+        let chatReply = Texts.demoChatReply
+        let route: String? = nil
+        let query = "?demo=1"
+        #endif
+        let server = DemoServer(archive: demoArchive, unavailable: Texts.demoUnavailable, chatReply: chatReply)
         do {
             let port = try await server.start()
             demo = server
             inDemo = true
             // lo que se estuviera abriendo de la red ya no pinta nada sobre la demostración
             supersede()
-            // «demo=1»: la interfaz usa sus datos de ejemplo donde el Mac daría los del estudiante
-            stage = .ready(URL(string: "http://127.0.0.1:\(port)/?demo=1")!)
+            // «demo=1»: la interfaz usa sus datos de ejemplo donde el Mac daría los del estudiante; el fragmento, la
+            // pantalla en la que arranca (solo las capturas lo ponen)
+            var address = URLComponents(string: "http://127.0.0.1:\(port)/\(query)")!
+            address.percentEncodedFragment = route
+            stage = .ready(address.url!)
         } catch {
             server.stop()
             demo = nil

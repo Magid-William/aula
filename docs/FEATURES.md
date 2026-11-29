@@ -15,10 +15,12 @@ Your courses and progress are stored on your computer. Aula works with the AI yo
 subscription, or an API key) or with a free model that runs on your own machine. There's no account and no tracking.
 
 <p align="center">
-  <img src="media/screenshots/home-light-en.png" width="1000" alt="Aula's Today screen: a greeting with today's plan and goal, the streak, the next exam with its countdown and estimated grade, the plan for today and a small calendar of the week">
+  <img src="media/screenshots/home-light-en.png" width="1000" alt="Aula's Today screen: centered top navigation (Today, Aula, Courses, Calendar), a warm greeting with the live arch mark, today's plan with course icons, the next exam countdown and this week's calendar">
 </p>
 
 ## Courses
+
+Everything sits on open warm paper with four main places at the top (**Today · Aula · Courses · Calendar**); if you prefer a classic sidebar, toggle it anytime from *More sections* or <kbd>⌘</kbd><kbd>⌃</kbd><kbd>S</kbd> / <kbd>Ctrl</kbd><kbd>\</kbd>.
 
 Press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> <kbd>N</kbd> and say what you want to study. Add the exam date if there is one, and
 any files you have: PDF, Word, PowerPoint, Excel, EPUB, web pages, Markdown, text or code files, links, pasted text, or
@@ -37,10 +39,14 @@ don't like it.
 
 <table>
   <tr>
+    <td width="50%"><img src="media/screenshots/courses-light-en.png" alt="Your courses: filter by exam or review, matte pigment cover and animated hand-drawn course icon"></td>
     <td width="50%"><img src="media/screenshots/create-light-en.png" alt="New course: what you want to study, the exam date and level, your materials and the course size"></td>
-    <td width="50%"><img src="media/screenshots/course-light-en.png" alt="A course: the estimated grade with a square for each topic, the exam countdown, what to do now and the course map"></td>
   </tr>
 </table>
+
+<p align="center">
+  <img src="media/screenshots/course-light-en.png" width="900" alt="A course: the estimated grade with a square for each topic, the exam countdown, what to do now and the course map">
+</p>
 
 ## Lessons
 
@@ -152,7 +158,7 @@ and animations follow your system's *reduce motion* setting.
 | <kbd>⌘</kbd> <kbd>,</kbd> | Settings |
 | <kbd>⌘</kbd> <kbd>[</kbd> / <kbd>]</kbd> (macOS) · <kbd>Alt</kbd> <kbd>←</kbd> / <kbd>→</kbd> (Windows, Linux) | Back · Forward |
 | <kbd>⌘</kbd> <kbd>⌃</kbd> <kbd>S</kbd> (macOS) · <kbd>Ctrl</kbd> <kbd>\\</kbd> (Windows, Linux) | Show or hide the sidebar |
-| Exercises | <kbd>Enter</kbd> check · <kbd>A</kbd>–<kbd>Z</kbd> or <kbd>1</kbd>–<kbd>9</kbd> pick an option · <kbd>⌘</kbd> <kbd>Enter</kbd> submit an open answer |
+| Exercises | <kbd>Enter</kbd> check · <kbd>A</kbd>–<kbd>Z</kbd> or <kbd>1</kbd>–<kbd>9</kbd> pick an option · <kbd>⇧</kbd> <kbd>Enter</kbd> new line in a short answer · <kbd>⌘</kbd> <kbd>Enter</kbd> submit an open answer |
 | Flashcards | <kbd>Space</kbd> flip · <kbd>1</kbd>–<kbd>4</kbd> rate · <kbd>H</kbd> hint · <kbd>⌘</kbd> <kbd>Z</kbd> undo |
 | Mock exam | <kbd>Alt</kbd> <kbd>←</kbd> / <kbd>→</kbd> previous / next · <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>L</kbd> flag |
 | Document reader | <kbd>⌘</kbd> <kbd>F</kbd> find · <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>H</kbd> highlight the selection · <kbd>⌘</kbd> <kbd>+</kbd> / <kbd>−</kbd> zoom · <kbd>⌘</kbd> <kbd>0</kbd> fit to width · <kbd>←</kbd> / <kbd>→</kbd> or <kbd>Page Up</kbd> / <kbd>Page Down</kbd> change page · <kbd>Esc</kbd> clear the selection |

@@ -2,6 +2,7 @@
 // justo antes de navegar), así la pantalla anterior se queda hasta que la nueva está lista y nunca se ve una página vacía.
 import { use, type ComponentType } from 'react'
 import type { Route, RouteName } from './router'
+import { api } from '@renderer/lib/api'
 import { prefetchCoursePack } from '@renderer/screens/course/data'
 
 export interface ScreenEntry {
@@ -36,6 +37,7 @@ function screen(factory: () => Promise<{ default: ComponentType }>): ScreenEntry
 
 export const SCREENS: Record<RouteName, ScreenEntry> = {
   home: screen(() => import('../screens/home')),
+  courses: screen(() => import('../screens/courses')),
   course: screen(() => import('../screens/course')),
   study: screen(() => import('../screens/study')),
   calendar: screen(() => import('../screens/calendar')),
@@ -70,25 +72,31 @@ export function prepareScreen(r: Route): Promise<void> | null {
   return Promise.all([code, capped]).then(() => undefined)
 }
 
-const IDLE_ORDER: RouteName[] = ['home', 'course', 'chat', 'calendar', 'study', 'create', 'inbox', 'stats', 'documents', 'settings', 'tools', 'run']
+const IDLE_ORDER_LOCAL: RouteName[] = ['home', 'courses', 'course', 'chat', 'calendar', 'study', 'create', 'inbox', 'stats', 'documents', 'settings', 'tools', 'run']
+// Desde un dispositivo (túnel Tailscale) solo precargamos las 4 pestañas principales para no saturar la red al abrir.
+const IDLE_ORDER_REMOTE: RouteName[] = ['home', 'chat', 'courses', 'calendar']
 
 /** Tras el primer pintado, en reposo, trae el código de las pantallas una a una (la primera visita ya no espera a la red). */
 export function preloadScreensWhenIdle(): () => void {
   let cancelled = false
+  const order = api.remote ? IDLE_ORDER_REMOTE : IDLE_ORDER_LOCAL
   const idle = (fn: () => void) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 2000 }) : setTimeout(fn, 200))
   const next = (i: number) => {
-    if (cancelled || i >= IDLE_ORDER.length) return
+    if (cancelled || i >= order.length) return
     idle(() => {
       if (cancelled) return
-      void SCREENS[IDLE_ORDER[i]]
+      void SCREENS[order[i]]
         .preload()
         .catch(() => undefined)
         .then(() => next(i + 1))
     })
   }
-  const start = setTimeout(() => next(0), 600)
+  const start = setTimeout(() => next(0), api.remote ? 1200 : 600)
   return () => {
     cancelled = true
     clearTimeout(start)
   }
 }
+
+// Empieza a traer la pantalla inicial (Hoy) en paralelo con el arranque de React para ahorrar un salto en el arranque.
+if (typeof window !== 'undefined') void SCREENS.home.preload().catch(() => undefined)

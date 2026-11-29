@@ -5,13 +5,81 @@ All notable changes to Aula. Versions follow `MAJOR.MINOR.PATCH`; each one is a
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-11-28
+
 ### New
+- **Use Aula on Windows as a private Tailscale host for Android, iPhone and iPad** ([#88](https://github.com/luumlabs/aula/pull/88), ref [#87](https://github.com/luumlabs/aula/issues/87)): the Windows installer now bundles the embedded `aula-tsnet.exe` Tailscale component (x64 and ARM64). Turn on **Settings → Aula on your devices** on your Windows PC, sign in to Tailscale and link your phone or tablet with a 6-digit code to use your existing courses, progress and settings directly (`%APPDATA%\Aula`) — no Docker, no second instance, no data migration, no internet exposure, and isolated from any system Tailscale install (`TS_LOGS_DIR` / `XDG_DATA_HOME`).
+
+### Fixed
+- **Delete all data now wipes remote access state (`Remote/`)** ([#88](https://github.com/luumlabs/aula/pull/88)): paired device hashes and local Tailscale state are removed when resetting Aula, while staying excluded from exports.
+- **Clean Windows sidecar shutdown on quit** ([#88](https://github.com/luumlabs/aula/pull/88)): `aula-tsnet.exe` is guaranteed to exit during `will-quit` so Windows NSIS updates are not blocked by a file lock.
+- **Safe remote upload filenames on Windows NTFS** ([#88](https://github.com/luumlabs/aula/pull/88)): strips trailing dots/spaces and neutralizes Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`).
+- **Release workflow verification step** ([#88](https://github.com/luumlabs/aula/pull/88)): Step 1 verifies SHA-512 digests across all uploaded feeds before Step 2 enforces Ed25519 update signatures.
+
+## [0.2.8] - 2026-11-26
+
+### New
+- **«El umbral y el cuaderno» editorial interface** ([#85](https://github.com/luumlabs/aula/pull/85)): centered serif 4-place top bar (`Today · Aula · Courses · Calendar`, with optional collapsible sidebar in *More sections*), new dedicated **Courses** notebook screen with filters and living course icons, open-paper **Today** threshold header with warm architectural light and live stop-motion `AulaMark`, vertical ink-thread plan timeline with animated course icons, notebook margin rule in **Study**, and calm overhead light in **Chat**.
+- **«El umbral» app icon, live stop-motion mark and refined paper palette** ([#82](https://github.com/luumlabs/aula/pull/82)): new hand-brushed arch-and-sun icon across macOS (including Icon Composer `Assets.car` light/dark/tinted), Windows, Linux, iOS/iPadOS and Android, precomputed stop-motion frames in `AulaMark` (4 idle, 6 working), and refined warm cotton-paper light and warm charcoal dark tokens.
+- **«Mark and ask» inside chat figures** ([#79](https://github.com/luumlabs/aula/pull/79), [#28](https://github.com/luumlabs/aula/issues/28)): diagrams, drawings, labeled figures, maps and 2D chemical structures rendered inside Chat and Tutor replies now support circling, highlighting and annotating parts to ask follow-up questions in the same conversation, preserving untrusted-content provenance.
+- **Automatic diagram direction** ([#78](https://github.com/luumlabs/aula/pull/78), [#28](https://github.com/luumlabs/aula/issues/28)): diagrams now default to `direction: "auto"` when omitted, choosing top-down (`tb`) or left-right (`lr`) from the graph's shape (short linear pipelines and overly wide trees go left-to-right; decision flowcharts, balanced trees and long chains stay top-down). Explicit `"tb"` and `"lr"` directions are always preserved.
+- **Named molecule library for 2D chemical structures** ([#77](https://github.com/luumlabs/aula/pull/77), [#28](https://github.com/luumlabs/aula/issues/28)): `structure` blocks and the `chemistry` tool now accept ~100 common textbook molecules by name in English or Spanish (for example `glucose` / `glucosa`, `aspirin`, `caffeine`, `acetic acid`, all 20 amino acids, nucleobases and sugars), including inside mixtures and reactions, as well as a `"molecule"` field alias. Every entry is verified against its SMILES, formula and 2D layout.
+
+### Security
+- Updated `i18next` to `26.3.4` ([#76](https://github.com/luumlabs/aula/pull/76)).
+
+## [0.2.7] - 2026-11-25
+
+### New
+- **Reorganized study interface** ([#62](https://github.com/luumlabs/aula/pull/62)): a three-group sidebar with focus
+  mode, study actions in ⌘K, a Settings index, redesigned Today and day screens, five course tabs with one review queue,
+  red-pen mistake marking, the tutor beside each exercise, and a chat that opens with what's next.
+- **Phone and tablet polish** ([#64](https://github.com/luumlabs/aula/pull/64)): real touch hit areas, pinch-to-zoom on
+  plots, iPad layout while typing, iOS system text size, a fitting calculator, swipe-to-close sheets, native-style Back
+  navigation, edge-to-edge Android layout, and a working demo mock exam.
 - **Save a chart as PNG** from its desktop export menu. Bar, line, area, pie, scatter and histogram charts keep
   their current layout, axes, values, legends and hover readout, including painted overflow. Entrance animations
   appear complete in the image while the live chart continues normally.
+- **On a phone or tablet, Aula asks once before sending anything to a third-party AI**, naming the company that will
+  receive it (for example Anthropic for answers and OpenAI for transcribing recordings). Your Mac enforces it too: a
+  device that hasn't accepted can't start a chat, a course or an AI routine. It asks again if you switch to another
+  company, and a model that runs on your own computer needs no notice.
+- **Settings → About links to the privacy policy and to help**, on the computer and on your devices.
+- **Short written answers can take several lines** for a list or a few steps
+  ([#69](https://github.com/luumlabs/aula/issues/69)). With a keyboard, Shift+Enter starts a new line; pasted text
+  keeps its line breaks, and the field grows up to six lines before it scrolls. Enter, or Return on a phone, still
+  checks, as before. A wrong answer is crossed out line by line. Number, formula and chemistry answers stay on one line.
+- **Settings → About ends with a small *Support Aula* section.** Aula is free and open source, with no ads or
+  tracking, and nothing you study reaches us; if you'd like to help, a button opens GitHub Sponsors, and a star on
+  GitHub or telling your classmates helps too. On the computer, *Help → Support Aula…* leads there. In the iPhone and
+  iPad app it appears only with the United States App Store. It replaces the old *Support Aula ♡* link; nothing else
+  in Aula asks for donations.
+
+### Changed
+- **From a phone or tablet, Aula's live browser opens only your study platforms and their sign-in pages.** Other
+  websites, and pages the assistant opens elsewhere, stay on the computer; the device explains why and offers to go
+  back to your platform. Embedded tools (LTI) and single sign-on keep working. On the computer nothing changes.
+- **The iPhone, iPad and Android apps link to Tailscale's instructions for deleting your Tailscale account** from
+  *Sign out of Tailscale*.
 
 ### Fixed
+- **Creating a course with ChatGPT no longer stops at "Course plan" with "Code Mode is unavailable"**
+  ([#66](https://github.com/luumlabs/aula/issues/66)). Codex needs a companion program next to it
+  (`codex-code-mode-host`), and the Codex that Aula downloaded didn't have it. Aula now installs OpenAI's complete,
+  verified package, and completes an earlier installation by itself the next time it's used, without asking anything.
+  If that piece is ever missing anyway, Aula explains what happened instead of showing Codex's raw error.
+- **Code written inside a text gets the same card as a code block** ([#67](https://github.com/luumlabs/aula/issues/67)):
+  chat and tutor replies, mock-exam questions and options, flashcards, solutions and lessons now show syntax
+  highlighting, a copy button, line numbers from three lines, and long lines scroll inside the card instead of spilling
+  out. In an exercise you haven't solved yet, a code block hides its output when it would reveal the answer, while
+  keeping errors and tracebacks that are part of the question.
+- **Speed unit converter label and missing keyboard shortcuts** ([#60](https://github.com/luumlabs/aula/pull/60),
+  [#63](https://github.com/luumlabs/aula/pull/63)).
 - **Saving a figure with Enter or Space from its menu keeps the current slide open.**
+- **The iPhone and iPad demo no longer shows "Open another Aula"**, which did nothing there.
+- **A worked example no longer says "Step 0 of 3" before you open it**: it says how many steps it has.
+- **Using the computer's menu, tray or notifications no longer moves your phone or tablet to another screen.** Going
+  to Today or Settings, Back and Forward, or opening a notification there now changes only the computer's window.
 
 ### Mac signing
 - **The Mac `.dmg` download is now signed and notarized by Apple too**, not just the app inside it, so macOS can check

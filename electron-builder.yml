@@ -102,6 +102,10 @@ dmg:
     - { x: 390, y: 190, type: link, path: /Applications }
 win:
   icon: build/icon.ico
+  # «Aula en tus dispositivos»: el componente de Tailscale para Windows (x64 y arm64), uno por arquitectura.
+  # `native/tsnet/build.sh windows` lo deja en bin/win-x64 y bin/win-arm64 antes de ejecutar electron-builder.
+  extraResources:
+    - { from: "native/tsnet/bin/win-${arch}", to: bin, filter: ["aula-tsnet.exe"] }
   target:
     - target: nsis
       arch: [x64, arm64]
@@ -136,5 +140,5 @@ publish:
   releaseType: draft
 # título y notas de la versión (inglés y español); al publicar otra versión, apuntar a sus notas
 releaseInfo:
-  releaseName: Aula 0.2.6
-  releaseNotesFile: docs/release-notes/0.2.6.md
+  releaseName: Aula 0.2.9
+  releaseNotesFile: docs/release-notes/0.2.9.md

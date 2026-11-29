@@ -23,8 +23,8 @@ where Apple counts bytes), the version, both privacy manifests, the license noti
 | Privacy policy URL | https://github.com/luumlabs/aula/blob/main/docs/PRIVACY.md |
 | Availability | Every country and region **except China mainland** (it needs an ICP filing and approval for AI chat) and **France** (it needs the French encryption declaration; add it later). Not available on Apple silicon Macs nor on Apple Vision Pro: untick both in *Pricing and Availability* (the project also says so: `SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD` and `SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD` are `NO`) |
 | EU Digital Services Act | Not a trader |
-| Version | **0.2.7** (App Store Connect creates "1.0": change it), build 1. See [Version and build](#version-and-build) |
-| Release | *Manually release this version*: publish it once the notarized Mac 0.2.7 is the latest release, where *Aula for Mac* sends people |
+| Version | **0.2.9** (App Store Connect creates "1.0": change it), build 9. See [Version and build](#version-and-build) |
+| Release | *Manually release this version*: publish it once the notarized Mac 0.2.9 is the latest release, where *Aula for Mac* sends people |
 
 **App privacy** (the questionnaire): *Do you or your third-party partners collect data from this app?* **Yes**. Types
 **Contact Info → Email Address**, **Identifiers → User ID** and **Identifiers → Device ID**, each one: purpose *App
@@ -52,7 +52,7 @@ documents, or `YES` plus the code Apple gives) so it stops asking.
 | Question | Answer |
 | --- | --- |
 | Parental controls, age assurance | No |
-| Unrestricted web access | No, provided the Mac version the app ships with limits the live study-platform browser to the student's platforms when a device drives it; otherwise Yes, and the rating becomes 16+ |
+| Unrestricted web access | No. From a device, Aula's browser only opens the student's own study platforms and their sign-in pages (`src/engine/live/reach.ts`); other pages are not opened or shown on the device (what a platform page embeds itself, such as a video or a course tool, shows inside that page) |
 | User-generated content, social media, messaging and chat, advertising | No (what the student creates is private to them; the chat is with the AI tutor) |
 | Shared location, dating and relationships | No |
 | Medical or treatment information | **Infrequent** |
@@ -69,7 +69,8 @@ The three *Infrequent* answers are there because the AI tutor answers about what
 Aula: Study with Your Mac
 <!-- /name -->
 
-If the name is taken, use:
+If the name is taken, or App Review objects to *Mac* in the name (guideline 5.2.5), use this one (it is metadata only:
+no new build):
 
 <!-- name-alt:en -->
 Aula Study Companion
@@ -201,20 +202,33 @@ On the first screen, tap "Try it with an example course". The full interface ope
 Creating a course and adding files need the student's computer, so in the demo they answer "This isn't part of the demo". The attached video shows the app connected to a real Mac.
 
 THE REAL CONNECTION
-"Sign in to Tailscale" shows Tailscale's own sign-in page in a Safari view inside the app. Tailscale is a third-party service the student signs in to with their own account (Apple, Google, Microsoft, GitHub or a passkey). Tailscale accounts are created and managed at tailscale.com, not in this app. The app embeds Tailscale's open-source client library only to reach the student's own computer: it does not install a VPN configuration, does not use Network Extension and does not route any other traffic of the device. The app then finds the student's Aula and asks for the 6-digit code that Aula shows on that computer. "Sign out of Tailscale" removes this device from the network and deletes its state.
+"Sign in to Tailscale" shows Tailscale's own sign-in page in a Safari view inside the app. Tailscale is a third-party service the student signs in to with their own account (Apple, Google, Microsoft, GitHub or a passkey). Tailscale accounts are created and managed at tailscale.com, not in this app. The app embeds Tailscale's open-source client library only to reach the student's own computer: it does not install a VPN configuration, does not use Network Extension and does not route any other traffic of the device. The app then finds the student's Aula and asks for the 6-digit code that Aula shows on that computer. "Sign out of Tailscale" removes this device from the network and deletes its state; its confirmation also links to Tailscale's instructions to delete the account.
 
 ACCOUNTS, DATA AND AI
 - There is no Aula account and no Aula server. The developer receives no data. No ads, analytics or tracking.
 - The tutor's answers are produced by Aula on the student's own computer, with the AI provider the student chose and set up there (or a local model). This app never contacts an AI provider.
+- Before the first question, answer or course material sent from the device to the AI, the app names the AI provider the student's computer will send it to (for example Anthropic or OpenAI) with Continue and Cancel; nothing is sent until they continue, and it asks again if the provider changes. The demo shows a demo version of the notice: it says the demo sends nothing, names example providers (Anthropic, OpenAI or Google) and has the same privacy policy link.
 - Everything the student creates is private to them. There is no sharing between users and no social feature.
 - Camera and microphone: requested only when the student picks "Take Photo or Video" in the system file picker to add their notes or a class to a course. The file goes to their own computer. Local network: to reach that computer directly when both are on the same network.
-- The privacy policy is linked on the first screen and at https://github.com/luumlabs/aula/blob/main/docs/PRIVACY.md
+- The privacy policy is linked at the foot of every connection screen and in Settings → About Aula, and is at https://github.com/luumlabs/aula/blob/main/docs/PRIVACY.md
+- On the United States storefront only, Settings → About Aula ends with a "Support Aula" section: a short note and a "Donate on GitHub Sponsors" button that opens in Safari; nothing in the app is unlocked or paid. Other storefronts don't show it.
 - Links to outside pages open in Safari.
 <!-- /reviewnotes -->
 
 The notes are true only if, in the build sent for review: the demo was recorded again with the current interface, the
 camera and microphone were tried on a real device, and the video is attached. Don't call Tailscale a "VPN" anywhere
 (guideline 5.4).
+
+**Donations.** *Support Aula* (Settings → About Aula, a button to GitHub Sponsors) shows in the iPhone and iPad app
+only when StoreKit says the device's App Store is the United States one (`native/ios/Aula/SupportLink.swift`, read by
+the page as `window.aulaApp.supportLink()`): outside it, guideline 3.1.1(a) allows no buttons or links to other ways of
+paying. The interface comes from the student's Mac, which updates without App Review, so the app itself also refuses
+to open GitHub Sponsors outside the United States storefront (`SupportLink.isDonation`). If App Review objects, make
+`SupportLink.allowed` return `false` and ship an update; the interface needs no change. App Store metadata is the same
+on every storefront, so **never mention donations or GitHub Sponsors in it** (description, What's New, promotional
+text, screenshots). **GitHub Sponsors tiers must never unlock or promise anything in Aula** (early access, features,
+priority support): the review note above and guideline 3.1.1 would stop being true. Check the tiers before each
+submission.
 
 ## Version and build
 
@@ -242,22 +256,33 @@ English, after recording the demo with the current interface:
 | 5 | The chat with Aula, with a quiz | The chat with Aula, with a quiz |
 
 To take them again (after recording the demo, see `docs/DEVICES.md`): build the app for the simulator in Debug, install
-it on *iPhone 18 Pro Max*, *iPhone 18 Pro* and *iPad Pro 13-inch (M5)*, and launch it with the argument
-`-AulaStoreShots`, which shows the demo without its bar, as Aula looks when connected to the Mac (Debug builds only):
+it on *iPhone 18 Pro Max*, *iPhone 18 Pro* and *iPad Pro 13-inch (M5)*, and launch it with the Debug-only arguments of
+`native/ios/Aula/StoreShots.swift` (a Release build has none of them). They always go in pairs, flag and value:
+
+- `-AulaStoreShots YES` opens the demo by itself, without its bar and without starting Tailscale, as Aula looks when
+  connected to the Mac. A chat question that isn't the recorded one gets the recorded answer, not the demo notice.
+- `-AulaRoute '<json>'` opens it on that screen: a route of the interface, as `routeHash.ts` reads it
+  (`{"name":"study","id":"exam-2-math112","mode":"practice"}`).
+- `-AulaDemo <file>` plays another recording from the app's `Documents/` (or an absolute path) instead of the one in
+  the app: the capture-only `Preview-<lang>.aulademo` (see `docs/DEVICES.md`).
 
 ```bash
-xcrun simctl status_bar <device> override --time "9:41" --batteryState charged --batteryLevel 100
-xcrun simctl launch <device> com.luumlabs.aula.ios -AulaStoreShots
-xcrun simctl io <device> screenshot shot.png
+xcrun simctl status_bar <device> override --time "9:41" --batteryState discharging --batteryLevel 100
+cp docs/app-store/media/archives/Preview-en.aulademo "$(xcrun simctl get_app_container <device> com.luumlabs.aula.ios data)/Documents/"
+xcrun simctl launch --terminate-running-process <device> com.luumlabs.aula.ios -AulaStoreShots YES \
+  -AulaDemo Preview-en.aulademo -AulaRoute '{"name":"home"}'
+xcrun simctl io <device> screenshot --type=png --mask=ignored shot.png
 sips -s format jpeg -s formatOptions 92 shot.png --out shot.jpg     # Apple refuses images with transparency
 ```
+
+In Debug the web view is inspectable from Safari (*Develop → Simulator*).
 
 ## What only the account owner can do
 
 1. Register the App ID `com.luumlabs.aula.ios` (explicit, no capabilities) and check that the latest Apple Developer
    Program License Agreement is accepted and the DSA trader status is declared.
 2. Create the app in App Store Connect (*Apps → +*): iOS, the name above, English (U.S.), the bundle ID and the SKU.
-   Change the version to 0.2.7.
+   Change the version to 0.2.9.
 3. Fill in App Information, Pricing and Availability and App Privacy with the answers above.
 4. Upload the build (Xcode *Organizer → Distribute App*, or Transporter), answer export compliance on it and try it in
    TestFlight.

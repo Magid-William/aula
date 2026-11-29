@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createHmac } from 'node:crypto'
 import { request } from 'node:http'
+import { gunzipSync } from 'node:zlib'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -21,6 +22,8 @@ let token = ''
 let server: import('./server').RemoteServer
 let devices: import('@main/services/remote/devices').DeviceRegistry
 let seen: { method: string; args: unknown; device?: string }[] = []
+/** A quién mandaría Aula ahora los datos (el aviso de la IA de terceros); vacío: a nadie, como en las pruebas de siempre. */
+let recipients: { id: string; name: string; product?: string; uses: ('answers' | 'recordings')[] }[] = []
 
 const get = (path: string, headers: Record<string, string> = {}): Promise<Response> => fetch(url + path, { headers, redirect: 'manual' })
 /** Lee un flujo de eventos hasta que aparece `word`. */
@@ -52,17 +55,18 @@ beforeAll(async () => {
   mkdirSync(join(renderer, 'assets'), { recursive: true })
   writeFileSync(join(renderer, 'index.html'), '<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'"><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Aula</title></head><body><div id="root"></div></body></html>')
   writeFileSync(join(renderer, 'assets', 'app.js'), 'console.log(1)')
+  writeFileSync(join(renderer, 'assets', 'bundle.js'), 'export const x = ' + JSON.stringify('aula '.repeat(600)) + ';\n')
 
   const { handle } = await import('../rpc')
   const note = (method: string) => (args: unknown, ctx: { remote?: { deviceId: string } }) => { seen.push({ method, args, device: ctx.remote?.deviceId }); return { src: 'aula-asset://pack/curso/assets/fig.png' } }
-  for (const m of ['courses.list', 'create.addFiles', 'settings.update', 'ai.setKey', 'ai.configure', 'ai.choose', 'ai.choices', 'memory.add', 'memory.forget', 'memory.clear', 'memory.export', 'data.deleteAll', 'data.exportAll']) handle(m as never, note(m) as never)
+  for (const m of ['courses.list', 'chat.send', 'create.addFiles', 'documents.import', 'settings.update', 'ai.setKey', 'ai.configure', 'ai.choose', 'ai.choices', 'memory.add', 'memory.forget', 'memory.clear', 'memory.export', 'data.deleteAll', 'data.exportAll']) handle(m as never, note(m) as never)
 
   const { DeviceRegistry } = await import('@main/services/remote/devices')
   const { UploadStore } = await import('@main/services/remote/uploads')
   const { userFiles } = await import('@main/services/userFiles')
   const { RemoteServer } = await import('./server')
   devices = new DeviceRegistry(join(base, 'devices.json'))
-  server = new RemoteServer({ devices, uploads: new UploadStore(join(base, 'uploads'), { grant: (p) => userFiles.grant(p) }), rendererRoot: renderer, language: () => 'es', version: '9.9.9', proxyKey: KEY })
+  server = new RemoteServer({ devices, uploads: new UploadStore(join(base, 'uploads'), { grant: (p) => userFiles.grant(p) }), rendererRoot: renderer, language: () => 'es', version: '9.9.9', proxyKey: KEY, aiRecipients: async () => recipients })
   url = `http://127.0.0.1:${await server.start()}`
 })
 afterAll(async () => { await server.stop() })
@@ -186,6 +190,15 @@ describe('servidor remoto', () => {
     expect(server.listeners).toBe(1)
     await reader.cancel()
   })
+  it('eventos: los comandos del menú del Mac (Ayuda → «Apoyar a Aula…», Ir → Hoy…) no llegan a los dispositivos', async () => {
+    const reader = (await get('/events', { cookie })).body!.getReader()
+    const { emit } = await import('../rpc')
+    emit('app.command', { command: 'support' })
+    emit('app.command', { command: 'goHome' })
+    emit('calendar.changed' as never, {} as never)
+    expect(await until(reader, 'calendar.changed')).not.toContain('app.command')
+    await reader.cancel()
+  })
   it('recursos: los del curso (con rangos) sí; salir de su carpeta, no', async () => {
     const whole = await get('/asset/pack/curso/assets/fig.png', { cookie })
     expect([whole.status, whole.headers.get('content-type'), await whole.text()]).toEqual([200, 'image/png', '0123456789'])
@@ -206,6 +219,48 @@ describe('servidor remoto', () => {
     expect(path).toMatch(/uploads[\\/][0-9a-f]{12}[\\/]e{32}[\\/]apuntes fotosíntesis\.md$/)
     const { userFiles } = await import('@main/services/userFiles')
     expect(() => userFiles.check([path])).not.toThrow()
+  })
+  it('el aviso de la IA de terceros: sin aceptarlo no llega nada a la IA; si la IA cambia, se vuelve a pedir', async () => {
+    seen = []
+    recipients = [{ id: 'anthropic', name: 'Anthropic', product: 'Claude', uses: ['answers'] }]
+    const refused = await rpc('chat.send', { threadId: 't', text: 'hola' }) as { ok: boolean; error?: { code: string; details?: { needed: boolean; recipients: { id: string }[] } } }
+    expect(refused.ok).toBe(false)
+    expect(refused.error?.code).toBe('ai_consent')
+    expect(refused.error?.details).toMatchObject({ needed: true, recipients: [{ id: 'anthropic' }] })
+    expect((await rpc('settings.update', { persistent: { enabled: true } })).error?.code).toBe('ai_consent')
+    // importar a Documentos puede transcribir una grabación con un tercero: también lo pide
+    expect((await rpc('documents.import', { paths: [] })).error?.code).toBe('ai_consent')
+    // reanudar «Aula siempre activa» o encender una de sus rutinas con IA, también (antes de llegar a las automatizaciones)
+    expect((await rpc('automations.pause', { until: null })).error?.code).toBe('ai_consent')
+    expect((await rpc('automations.setProactive', { patch: { morningBrief: true } })).error?.code).toBe('ai_consent')
+    // lo que no va a la IA nunca se para
+    expect((await rpc('courses.list')).ok).toBe(true)
+    expect(await rpc('ai.consent')).toMatchObject({ ok: true, value: { needed: true } })
+    // aceptar a otra empresa no vale
+    expect((await rpc('ai.acceptConsent', { ids: ['openai'] })).error?.code).toBe('ai_consent')
+    expect((await rpc('ai.acceptConsent', { ids: ['anthropic'], extra: 1 })).error?.code).toBe('invalid_args')
+    expect(await rpc('ai.acceptConsent', { ids: ['anthropic'] })).toMatchObject({ ok: true, value: { needed: false } })
+    expect((await rpc('chat.send', { threadId: 't', text: 'hola' })).ok).toBe(true)
+    // otra IA: se vuelve a pedir
+    recipients = [{ id: 'deepseek', name: 'DeepSeek', uses: ['answers'] }]
+    expect((await rpc('chat.send', { threadId: 't', text: 'otra' })).error?.code).toBe('ai_consent')
+    expect(seen.map((x) => x.method)).toEqual(['courses.list', 'chat.send'])
+    // sin nadie a quien mandar (un modelo en el propio Mac), pasa
+    recipients = []
+    expect((await rpc('create.addFiles', { paths: [] })).ok).toBe(true)
+  })
+  it('comprime con gzip los recursos grandes cuando el cliente lo acepta', async () => {
+    const raw = await new Promise<{ status: number; enc?: string; body: Buffer }>((resolve, reject) => {
+      request(url + '/assets/bundle.js', { headers: { 'accept-encoding': 'gzip, deflate' } }, (res) => {
+        const chunks: Buffer[] = []
+        res.on('data', (c: Buffer) => chunks.push(c))
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, enc: res.headers['content-encoding'], body: Buffer.concat(chunks) }))
+      }).on('error', reject).end()
+    })
+    expect(raw.status).toBe(200)
+    expect(raw.enc).toBe('gzip')
+    expect(raw.body.length).toBeLessThan(300)
+    expect(gunzipSync(raw.body).toString('utf8')).toContain('export const x = ')
   })
   it('al retirar el dispositivo, su cookie deja de valer', async () => {
     devices.revoke(devices.list()[0].id)
@@ -383,5 +438,62 @@ describe('servidor remoto en el Mac: sin propietarios, y una ficha caducada cort
     const { emit } = await import('../rpc')
     emit('calendar.changed' as never, { curso: 'secreto' } as never)
     expect(await drain(r)).not.toContain('calendar.changed')
+  })
+})
+
+describe('servidor remoto en Windows: mismos controles que en Mac, sin propietarios y textos de Windows', () => {
+  let srv: import('./server').RemoteServer
+  let reg: import('@main/services/remote/devices').DeviceRegistry
+  let wurl = ''
+  const pair = async (owner: boolean): Promise<string> => {
+    const { code } = reg.startPairing({ owner })
+    const res = await fetch(wurl + '/pair/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, name: 'Pixel', platform: 'android' }) })
+    return (res.headers.get('set-cookie') ?? '').split(';')[0]
+  }
+  const open = async (c: string): Promise<ReadableStreamDefaultReader<Uint8Array>> => (await fetch(wurl + '/events', { headers: { cookie: c } })).body!.getReader()
+
+  beforeAll(async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aula-remote-win-'))
+    const renderer = join(dir, 'renderer')
+    mkdirSync(renderer, { recursive: true })
+    writeFileSync(join(renderer, 'index.html'), '<!doctype html><html><head><title>Aula</title></head><body></body></html>')
+    const { DeviceRegistry } = await import('@main/services/remote/devices')
+    const { UploadStore } = await import('@main/services/remote/uploads')
+    const { RemoteServer } = await import('./server')
+    reg = new DeviceRegistry(join(dir, 'devices.json'))
+    srv = new RemoteServer({ devices: reg, uploads: new UploadStore(join(dir, 'uploads'), { grant: () => true }), rendererRoot: renderer, language: () => 'es', version: '9.9.9', proxyKey: KEY, host: 'windows' })
+    wurl = `http://127.0.0.1:${await srv.start()}`
+  })
+  afterAll(async () => { await srv.stop() })
+
+  it('acepta aula-windows solo con la clave del proxy y muestra la página de vincular de Windows', async () => {
+    const status = (headers: Record<string, string>): Promise<number> => new Promise((resolve, reject) => {
+      request(wurl + '/health', { headers }, (res) => { res.resume(); resolve(res.statusCode ?? 0) }).on('error', reject).end()
+    })
+    expect(await status({ host: 'aula-windows' })).toBe(421)
+    expect(await status({ host: 'aula-windows', 'x-aula-proxy-key': 'otra' })).toBe(421)
+    expect(await status({ host: 'aula-windows', 'x-aula-proxy-key': KEY })).toBe(200)
+    const html = await (await fetch(wurl + '/pair')).text()
+    expect(html).toContain('PC con Windows')
+    expect(html).not.toContain('En tu Mac')
+  })
+
+  it('conserva la lista blanca y no concede rol de propietario a dispositivos en Windows', async () => {
+    const c = await pair(true)
+    const page = await (await fetch(wurl + '/', { headers: { cookie: c } })).text()
+    expect(page).toContain('<meta name="aula-host" content="windows"><script src="/remote-bridge.js">')
+    expect(page).not.toContain('aula-device')
+    seen = []
+    const denied = await (await fetch(wurl + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', cookie: c }, body: JSON.stringify({ method: 'ai.setKey', args: { providerId: 'deepseek', key: 'sk-1234567890abcdef' } }) })).json() as { ok: boolean; error?: { code: string; message: string } }
+    expect(denied.error).toMatchObject({ code: 'forbidden', message: expect.stringContaining('Windows') })
+    const allowed = await (await fetch(wurl + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', cookie: c }, body: JSON.stringify({ method: 'courses.list' }) })).json() as { ok: boolean }
+    expect(allowed.ok).toBe(true)
+    expect(seen.map((s) => s.method)).toEqual(['courses.list'])
+    const r = await open(c)
+    const { emit } = await import('../rpc')
+    emit('remote.changed' as never, { pairing: { code: '989898' } } as never)
+    emit('calendar.changed' as never, {} as never)
+    expect(await until(r, 'calendar.changed')).not.toContain('989898')
+    await r.cancel()
   })
 })

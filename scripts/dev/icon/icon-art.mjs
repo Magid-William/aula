@@ -6,6 +6,7 @@
 // `detail` simplifica el dibujo para tamaños pequeños: 'full' (≥128 px), 'mid' (48–64 px), 'small' (≤32 px).
 
 import { INK_PROPOSALS } from './ink-art.mjs'
+import { umbralIcon } from './umbral-art.mjs'
 
 const rad = (deg) => (deg * Math.PI) / 180
 const f = (n) => Number(n.toFixed(2))
@@ -538,7 +539,9 @@ export const PROPOSALS = {
   d2: { name: 'D2 · Claustro de papel', art: cloister2 },
   e: { name: 'E · Arco y claustro (C×D)', art: blend },
   // a tinta y acuarela, de la misma mano que el icono de Faro (ink-art.mjs)
-  ...INK_PROPOSALS
+  ...INK_PROPOSALS,
+  // El umbral: arco de un solo trazo a pincel, suelo y medio sol terracota (umbral-art.mjs)
+  umbral: { name: 'El umbral', art: umbralIcon, tray: { horizon: true } }
 }
 
 export function detailFor(size) {
@@ -551,7 +554,7 @@ export function detailFor(size) {
  * @param {{ size: number, platform?: 'mac' | 'plain', detail?: 'full' | 'mid' | 'small', art?: string }} o
  *   `art`: otro dibujo para la misma caja (el vídeo pide el icono sin el sol).
  */
-export function iconSvg(id, { size, platform = 'mac', detail = detailFor(size), look = 'light', art = PROPOSALS[id].art(detail, look === 'light' ? undefined : { look }) }) {
+export function iconSvg(id, { size, platform = 'mac', detail = detailFor(size), look = 'light', paper = true, art = PROPOSALS[id].art(detail, look === 'light' && paper ? undefined : { look, paper }) }) {
   // mac: squircle de 824 en (100,100) del lienzo 1024. plain: casi a sangre (margen de 1/32). square: el dibujo a sangre,
   // sin esquinas ni sombra (iOS y las capas de Icon Composer: la forma y el fondo los pone el sistema).
   if (platform === 'square') {

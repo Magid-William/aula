@@ -660,6 +660,8 @@ public final class MainActivity extends Activity {
             .setTitle(R.string.sign_out)
             .setMessage(R.string.sign_out_confirm)
             .setNegativeButton(R.string.cancel, null)
+            // la cuenta la crea Tailscale al iniciar sesión: cómo borrarla del todo
+            .setNeutralButton(R.string.delete_tailscale, (d, w) -> openOutside(Uri.parse(getString(R.string.delete_tailscale_url))))
             .setPositiveButton(R.string.sign_out, (d, w) -> {
                 tailnet.logout();
                 lostTunnel();
@@ -1647,7 +1649,8 @@ public final class MainActivity extends Activity {
      * Lo que la interfaz puede pedir a la app (`window.aulaApp`), lo mismo que en el iPhone (WebView.swift): page(json)
      * cómo se ve (lo manda Shell.js), switchAula() y aulaCount(), setCanGoBack(bool) («atrás» tiene algo que hacer
      * aunque el historial no lo diga), showLicenses(), exitDemo(), demoNotice(bool), edgeToEdge(bool) (la interfaz llega
-     * bajo las barras y deja sitio con --aula-safe-*) y fontScale().
+     * bajo las barras y deja sitio con --aula-safe-*), fontScale() y supportLink() (si Acerca de puede enseñar «Apoya a
+     * Aula»).
      */
     private final class AppBridge {
         @JavascriptInterface
@@ -1707,6 +1710,13 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public float fontScale() {
             return MainActivity.this.fontScale();
+        }
+
+        /** Ajustes → Acerca de puede enseñar «Apoya a Aula» y su botón a GitHub Sponsors: esta app se reparte por GitHub,
+         *  no por una tienda (en el iPhone, solo con la tienda de EE. UU.: SupportLink.swift). */
+        @JavascriptInterface
+        public boolean supportLink() {
+            return true;
         }
     }
 }

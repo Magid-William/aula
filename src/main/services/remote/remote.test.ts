@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Readable } from 'node:stream'
 import { DeviceRegistry, MAX_ATTEMPTS, PAIRING_MINUTES, PairingError, TOKEN_DAYS } from './devices'
-import { noopValue, ownerVerdict, remoteAIChoice, remoteCall, remoteForget, remoteSettingsPatch, remoteVerdict, rewriteAssets } from './policy'
+import { noopValue, ownerVerdict, reachesDevices, remoteAIChoice, remoteCall, remoteForget, remoteSettingsPatch, remoteVerdict, rewriteAssets } from './policy'
 import { hostLabel, installServerCrashHandlers, isAulaHostname, isDeviceHostname, isServerMode, serverHostname } from './server-mode'
 import { safeUploadName, UploadError, UploadStore } from './uploads'
 import { pairingPage, REMOTE_BRIDGE_JS, REMOTE_MANIFEST } from './bridge'
@@ -79,6 +79,39 @@ describe('emparejar un dispositivo', () => {
     expect(reg.active(b.device.id)?.lastSeen).toBe(b.device.lastSeen)
     now += 2
     expect(reg.active(b.device.id)).toBeUndefined()
+  })
+})
+
+describe('el aviso de la IA aceptado en cada dispositivo', () => {
+  const linked = (reg: DeviceRegistry): string => reg.completePairing(reg.startPairing().code, 'iPhone', 'iphone').device.id
+  it('se guarda, se une a lo de antes y sobrevive a un reinicio; no sale en la lista', () => {
+    const file = join(tmp(), 'devices.json')
+    const reg = new DeviceRegistry(file)
+    const id = linked(reg)
+    const other = linked(reg)
+    expect(reg.aiConsent(id)).toEqual([])
+    expect(reg.acceptAI(id, ['anthropic'])).toBe(true)
+    expect(reg.acceptAI(id, ['openai', 'anthropic'])).toBe(true)
+    expect(reg.aiConsent(id)).toEqual(['openai', 'anthropic'])
+    expect(reg.aiConsent(other)).toEqual([])
+    expect(new DeviceRegistry(file).aiConsent(id)).toEqual(['openai', 'anthropic'])
+    for (const d of reg.list()) expect(d).not.toHaveProperty('aiConsent')
+    expect(reg.acceptAI('nadie', ['anthropic'])).toBe(false)
+    // (lo último aceptado, al final: el tope se queda con lo más reciente) y retirar el dispositivo lo olvida
+    reg.revoke(id)
+    expect(reg.aiConsent(id)).toEqual([])
+  })
+  it('un aiConsent mal escrito en devices.json se ignora', () => {
+    const file = join(tmp(), 'devices.json')
+    const reg = new DeviceRegistry(file)
+    const id = linked(reg)
+    reg.acceptAI(id, ['anthropic'])
+    const raw = JSON.parse(readFileSync(file, 'utf8')) as { devices: { aiConsent?: unknown }[] }
+    for (const bad of [{ ids: 'anthropic', at: 'x' }, { ids: [3], at: 'x' }, { ids: ['a'] }, { ids: Array.from({ length: 21 }, (_, i) => `a${i}`), at: 'x' }]) {
+      raw.devices[0].aiConsent = bad
+      writeFileSync(file, JSON.stringify(raw))
+      expect(new DeviceRegistry(file).aiConsent(id), JSON.stringify(bad)).toEqual([])
+    }
   })
 })
 
@@ -182,7 +215,7 @@ describe('propietario (Aula como servidor)', () => {
     expect(hostLabel('AULA-Mac.tail1234.ts.net.')).toBe('aula-mac')
     expect(hostLabel('aula-\u212a')).toBe('') // la «K» de Kelvin no pasa a ser una «k»: no es ASCII, no vale
     expect(hostLabel('aula-mac.caf\u00e9')).toBe('aula-mac') // solo cuenta la primera etiqueta
-    for (const yes of ['aula-mac', 'aula-mac-1', 'aula-mac-3', 'aula-server', 'aula-server-2', 'aula-casa', 'AULA-SERVER', 'aula-mac.tail1234.ts.net.', 'aula-ipadx', 'aula-ipad-x', 'aula-' + 'x'.repeat(58)])
+    for (const yes of ['aula-mac', 'aula-mac-1', 'aula-mac-3', 'aula-windows', 'aula-windows-2', 'aula-server', 'aula-server-2', 'aula-casa', 'AULA-SERVER', 'aula-mac.tail1234.ts.net.', 'aula-windows.tail1234.ts.net.', 'aula-ipadx', 'aula-ipad-x', 'aula-' + 'x'.repeat(58)])
       expect([yes, isAulaHostname(yes)]).toEqual([yes, true])
     for (const no of ['aula-ipad', 'aula-ipad-2', 'aula-iphone-12', 'aula-android-1', 'aula-device', 'aula-device-7', 'AULA-IPAD', 'aula-ipad.tail1234.ts.net', 'mac', 'aulaserver', 'aula', 'aula-', 'aula--', 'aula-x-', 'aula-ipad-', 'aula_x', 'aula-a_b',
       'aula-caf\u00e9', 'aula-\u2172', 'aula-\u212a', 'aula-' + 'x'.repeat(59), '', '.aula-mac'])
@@ -216,6 +249,12 @@ describe('qué puede pedir un dispositivo', () => {
   it('lo de Ajustes que se usa a diario: ver las IA listas y sus modelos, y añadir, corregir o pausar la memoria', () => {
     for (const m of ['ai.status', 'ai.choices', 'ai.models', 'memory.list', 'memory.status', 'memory.add', 'memory.edit', 'memory.pause', 'app.info', 'automations.snapshot'])
       expect(remoteVerdict(m), m).toBe('allow')
+  })
+  it('el aviso de la IA de terceros: verlo y aceptarlo (también un propietario)', () => {
+    for (const m of ['ai.consent', 'ai.acceptConsent']) {
+      expect(remoteVerdict(m), m).toBe('allow')
+      expect(ownerVerdict(m), m).toBe('allow')
+    }
   })
   it('claves, ajustes, diálogos del Mac, exportar o borrar todo, actualizaciones y el propio acceso remoto: no', () => {
     for (const m of ['ai.setKey', 'ai.removeKey', 'ai.configure', 'ai.providers', 'ai.test', 'ai.chatStream', 'secrets.get', 'settings.update', 'settings.reset', 'data.exportAll', 'data.deleteAll',
@@ -355,6 +394,10 @@ describe('qué puede pedir un dispositivo', () => {
   it('las direcciones de la ventana pasan a ser rutas del servidor', () => {
     expect(rewriteAssets('{"src":"aula-asset://pack/c/assets/f.png"}')).toBe('{"src":"/asset/pack/c/assets/f.png"}')
   })
+  it('las órdenes del menú, la bandeja y las notificaciones del Mac no llegan a los dispositivos; lo demás, sí', () => {
+    expect(reachesDevices('app.command')).toBe(false)
+    for (const e of ['calendar.changed', 'automations.inboxChanged', 'remote.changed']) expect(reachesDevices(e), e).toBe(true)
+  })
 })
 
 describe('archivos que sube un dispositivo', () => {
@@ -400,6 +443,10 @@ describe('archivos que sube un dispositivo', () => {
   it('deja nombres seguros', () => {
     expect(safeUploadName('C:\\Users\\ana\\clase 3.mp4')).toBe('clase 3.mp4')
     expect(safeUploadName('.../.oculto')).toBe('oculto')
+    expect(safeUploadName('apuntes.pdf.. ')).toBe('apuntes.pdf')
+    expect(safeUploadName('CON.pdf')).toBe('_CON.pdf')
+    expect(safeUploadName('nul')).toBe('_nul')
+    expect(safeUploadName('com1.txt')).toBe('_com1.txt')
     expect(safeUploadName('\u0000')).toBe('archivo')
   })
 })
@@ -444,6 +491,8 @@ describe('lo que recibe el dispositivo', () => {
     const gone = (): Promise<unknown> => Promise.resolve({ status: 401 })
     expect((await run('en', 'server', offline).invoke('courses.list')).error).toEqual({ message: 'Could not reach your Aula server.', code: 'offline' })
     expect((await run('es', 'server', offline).invoke('courses.list')).error?.message).toBe('No se pudo conectar con tu servidor de Aula.')
+    expect((await run('en', 'windows', offline).invoke('courses.list')).error).toEqual({ message: 'Could not reach Aula on your Windows PC.', code: 'offline' })
+    expect((await run('es', 'windows', offline).invoke('courses.list')).error?.message).toBe('No se pudo conectar con Aula en tu PC con Windows.')
     expect((await run('en', null, offline).invoke('courses.list')).error?.message).toBe('Could not reach Aula on your Mac.')
     expect((await run('es-ES', null, offline).invoke('courses.list')).error?.message).toBe('No se pudo conectar con Aula en tu Mac.')
     expect((await run('en', null, gone).invoke('courses.list')).error).toEqual({ message: 'This device is no longer linked.', code: 'forbidden' })
@@ -454,6 +503,13 @@ describe('lo que recibe el dispositivo', () => {
     expect(es).toContain('Vincula este dispositivo')
     expect(es.match(/nonce="N0NCE"/g)?.length).toBe(2)
     expect(pairingPage('en', 'x')).toContain('Link this device')
+    // Windows: pide el código en el PC con Windows (no en el Mac ni en aula-server)
+    const winEs = pairingPage('es', 'N0NCE', 'windows')
+    expect(winEs).toContain('PC con Windows')
+    expect(winEs).not.toContain('En tu Mac')
+    expect(winEs).not.toContain('aula-server link')
+    expect(winEs.match(/nonce="N0NCE"/g)?.length).toBe(2)
+    expect(pairingPage('en', 'x', 'windows')).toContain('Windows PC')
     // como servidor no hay Mac: el código sale del servidor (o de un propietario)
     expect(pairingPage('es', 'x', 'server')).toContain('aula-server link')
     expect(pairingPage('es', 'x', 'server')).not.toContain('En tu Mac')
