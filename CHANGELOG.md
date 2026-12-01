@@ -5,6 +5,17 @@ All notable changes to Aula. Versions follow `MAJOR.MINOR.PATCH`; each one is a
 
 ## [Unreleased]
 
+## [0.2.11] - 2026-12-01
+
+### Performance & Fluidity
+- **Smaller bundles, lighter fonts & faster startup** ([#93](https://github.com/luumlabs/aula/pull/93)): cut initial renderer JS by 43.7% (`1,456 KB → 820 KB`), initial CSS by 15.2%, `Message` chunk by 90.9%, and KaTeX fonts by 58.3% (`.woff2` only); lazy-loaded `MathText`, Markdown, 3D scenes and screen-scoped i18n namespaces; trimmed unused browser bundles from `app.asar`; added SWR caching in `useRpc`; deferred non-critical boot work off first paint and eliminated main-thread layout thrashing across desktop and mobile.
+- **Zero-dial immutable asset cache on iOS & Android** ([#92](https://github.com/luumlabs/aula/pull/92)): added a persistent 64 MiB on-disk LRU cache for immutable `/assets/*` bundles in `LoopbackForwarder` (iOS) and `native/tsnet/client` (Android) so cold launches and port rotations load the UI without re-dialing over Tailscale.
+
+### Fixed & Hardened
+- **Security, data integrity, reliability & Docker shutdown** ([#91](https://github.com/luumlabs/aula/pull/91)): hardened IPC/network/file-access boundaries, added atomic `.bak` recovery and file locks for devices/stores, centralized clean process shutdown, added renderer `ErrorBoundary`, and fixed `aula-server` `SIGTERM` exit handling so `Xvfb` is not killed prematurely.
+- **Native iOS, Android & Go `tsnet` stability** ([#92](https://github.com/luumlabs/aula/pull/92)): reduced upstream `IdleConnTimeout` to 45 s (eliminating stale-socket `502` on `POST /rpc`), rejected tagged self-nodes, fixed Windows graceful shutdown & log rotation fallback, added `NWPathMonitor` / `NetworkCallback` handoffs, `WKDownloadDelegate` / `ACTION_CREATE_DOCUMENT` exports, and WebView crash recovery (`webViewWebContentProcessDidTerminate` / `onRenderProcessGone`) with 3-in-30 s cap.
+- **Accessibility, multi-host i18n, Windows figure-export cleanup & CI** ([#97](https://github.com/luumlabs/aula/pull/97)): upgraded keyboard navigation, ARIA attributes, focus trapping (`LivePanel`, `Lightbox`), WCAG 1.4.4 pinch-to-zoom, and reduced-motion / `motion-full` overrides; added full Linux desktop host copy alongside Mac, Windows and Server; consolidated duplicated `repairJSON` implementations onto `@engine/base/jsonRepair`; enabled TypeScript `noUnusedLocals` & `noUnusedParameters`; raised Windows isolated figure-session cleanup reserve from 1 s to 4 s; hardened GitHub Actions workflows and updated documentation.
+
 ## [0.2.10] - 2026-11-30
 
 ### New

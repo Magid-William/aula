@@ -8,10 +8,10 @@ on:
     inputs:
       from:
         description: Published version to install and update from
-        default: '0.2.9'
+        default: '0.2.10'
       to:
         description: Latest published version (the update)
-        default: '0.2.10'
+        default: '0.2.11'
 
 permissions:
   contents: read
@@ -21,8 +21,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FROM: ${{ inputs.from || '0.2.9' }}
-  TO: ${{ inputs.to || '0.2.10' }}
+  FROM: ${{ inputs.from || '0.2.10' }}
+  TO: ${{ inputs.to || '0.2.11' }}
 
 jobs:
   windows-update:

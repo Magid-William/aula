@@ -143,5 +143,5 @@ publish:
   releaseType: draft
 # título y notas de la versión (inglés y español); al publicar otra versión, apuntar a sus notas
 releaseInfo:
-  releaseName: Aula 0.2.10
-  releaseNotesFile: docs/release-notes/0.2.10.md
+  releaseName: Aula 0.2.11
+  releaseNotesFile: docs/release-notes/0.2.11.md
