@@ -5,6 +5,13 @@ All notable changes to Aula. Versions follow `MAJOR.MINOR.PATCH`; each one is a
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-11-30
+
+### New
+- **Model & reasoning picker for every AI provider on desktop and mobile** ([#90](https://github.com/luumlabs/aula/pull/90), [#89](https://github.com/luumlabs/aula/issues/89)): **Settings → Your AI** now exposes model and reasoning selectors across CLI subscriptions (`codex-cli` including `ultra` effort, `claude-cli` aliases and default reasoning, `opencode-cli`), local engines (`lmstudio`, `ollama`, `aula-local` plus full local catalog management), all API providers (with live refresh including `xai`), and custom OpenAI-compatible services. Switching to a model that does not support the previously saved reasoning effort automatically resets reasoning to automatic.
+- **Full LM Studio server integration on desktop and mobile** ([#90](https://github.com/luumlabs/aula/pull/90), [#89](https://github.com/luumlabs/aula/issues/89)): configure custom loopback ports (`1024–65535`) and optional API tokens, start/restart/stop LM Studio locally via `lms` (strictly `127.0.0.1`), keep LM Studio reachable and selectable even when 0 models are currently loaded, remotely load/unload installed models (and auto-load on demand before chatting), browse and download GGUF/MLX models with optional quantization and live progress, and tune optional collapsible load presets (*Low memory*, *Balanced*, *High performance*) and parameters (`contextLength`, `evalBatchSize`, `gpuOffload`, `flashAttention`, `offloadKVCacheToGpu`).
+- **Opt-in remote AI management per paired device** ([#90](https://github.com/luumlabs/aula/pull/90), [#89](https://github.com/luumlabs/aula/issues/89)): **Settings → Aula on your devices** now offers an explicit **Manage AI** switch per paired device (off by default, synced live to mobile via `/events`). Authorized mobile devices can manage AI providers (keys remain encrypted on the host), LM Studio ports/downloads, and Aula local models while keeping platforms, devices, data export/reset, and local filesystem actions denied.
+
 ## [0.2.9] - 2026-11-28
 
 ### New
