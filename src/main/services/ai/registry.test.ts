@@ -9,7 +9,6 @@ import { msg } from '@shared/ai/types'
 import { setDataRoot } from '../paths'
 import { CostLedger, CostMeter, PriceBook, setCostMeter, defaultSpending } from '../costs'
 import { clearCatalogMemory } from './catalog/cache'
-import type { ChatModel } from './model'
 import { AIError } from './errors'
 import {
   invalidateAvailability, isKindSupported, listAvailableProviders, pickAutomatic, providerEntries, providerEntry, registerProviderFactory,

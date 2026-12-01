@@ -119,9 +119,10 @@ describe('servidor remoto', () => {
     const html = await page.text()
     expect(page.status).toBe(200)
     expect(html).toMatch(/<head><meta name="viewport"[^>]+viewport-fit=cover">.*<script src="\/remote-bridge\.js"><\/script>/)
-    // un solo «viewport» (el de la página de escritorio se quita), sin zoom
+    // un solo «viewport» (el de la página de escritorio se quita), permitiendo zoom táctil (WCAG 1.4.4)
     expect(html.match(/name="viewport"/g)).toHaveLength(1)
-    expect(html).toContain('maximum-scale=1')
+    expect(html).not.toContain('maximum-scale=1')
+    expect(html).not.toContain('user-scalable=no')
     expect(html).not.toContain('http-equiv')
     const csp = page.headers.get('content-security-policy') ?? ''
     expect(csp).toContain("default-src 'self'")
@@ -529,5 +530,38 @@ describe('servidor remoto en Windows: mismos controles que en Mac, sin propietar
     srv.notifyDevice(dev.id, 'remote.permissions', { manageAI: false })
     expect(await until(r, 'remote.permissions')).toContain('"manageAI":false')
     await r.cancel()
+  })
+})
+
+describe('servidor remoto en Linux: textos de Linux y meta aula-host=linux', () => {
+  let srv: import('./server').RemoteServer
+  let reg: import('@main/services/remote/devices').DeviceRegistry
+  let lurl = ''
+
+  beforeAll(async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'aula-remote-linux-'))
+    const renderer = join(dir, 'renderer')
+    mkdirSync(renderer, { recursive: true })
+    writeFileSync(join(renderer, 'index.html'), '<!doctype html><html><head><title>Aula</title></head><body></body></html>')
+    const { DeviceRegistry } = await import('@main/services/remote/devices')
+    const { UploadStore } = await import('@main/services/remote/uploads')
+    const { RemoteServer } = await import('./server')
+    reg = new DeviceRegistry(join(dir, 'devices.json'))
+    srv = new RemoteServer({ devices: reg, uploads: new UploadStore(join(dir, 'uploads'), { grant: () => true }), rendererRoot: renderer, language: () => 'es', version: '9.9.9', proxyKey: KEY, host: 'linux' })
+    lurl = `http://127.0.0.1:${await srv.start()}`
+  })
+  afterAll(async () => { await srv.stop() })
+
+  it('muestra la página de vincular de Linux, inyecta aula-host=linux y bloquea RPC de escritorio con texto de Linux', async () => {
+    const pairHtml = await (await fetch(lurl + '/pair')).text()
+    expect(pairHtml).toContain('equipo Linux')
+    expect(pairHtml).not.toContain('En tu Mac')
+    const { code } = reg.startPairing()
+    const pairRes = await fetch(lurl + '/pair/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, name: 'Pixel', platform: 'android' }) })
+    const c = (pairRes.headers.get('set-cookie') ?? '').split(';')[0]
+    const page = await (await fetch(lurl + '/', { headers: { cookie: c } })).text()
+    expect(page).toContain('<meta name="aula-host" content="linux"><script src="/remote-bridge.js">')
+    const denied = await (await fetch(lurl + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', cookie: c }, body: JSON.stringify({ method: 'ai.setKey', args: { providerId: 'deepseek', key: 'sk-1234567890abcdef' } }) })).json() as { error?: { code: string; message: string } }
+    expect(denied.error).toMatchObject({ code: 'forbidden', message: expect.stringContaining('Linux') })
   })
 })

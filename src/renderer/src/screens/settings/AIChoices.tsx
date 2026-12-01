@@ -60,7 +60,7 @@ export function AIChoices() {
     )
   const activeId = status?.resolved?.providerId ?? null
   const reload = () => void load()
-  const rk = (k: 'none' | 'ready' | 'hint'): string => (api.server ? `ai.remote.${k}Server` : api.host === 'windows' ? `ai.remote.${k}Win` : `ai.remote.${k}`)
+  const rk = (k: 'none' | 'ready' | 'hint'): string => (api.server ? `ai.remote.${k}Server` : api.host === 'windows' ? `ai.remote.${k}Win` : api.host === 'linux' ? `ai.remote.${k}Linux` : `ai.remote.${k}`)
   const hasLMStudioChoice = choices.some((c) => c.id === 'lmstudio')
   return (
     // sobre el papel de Ajustes, como las demás secciones

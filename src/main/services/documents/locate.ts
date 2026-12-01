@@ -2,7 +2,7 @@
 // importado) puede salir de la carpeta de datos de Aula. Los materiales de un curso viven en `Packs/<curso>/sources/<id>/`,
 // los importados en `<datos>/Documents/sources/<id>/` y los documentos que creó Aula en `Packs/<curso>/documents/`.
 import { mediaKindForExtension } from '../media/formats'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { Hashing, IDs } from '@engine/base/ids'
 import type { DocumentMode, DocumentRef, SavedDocument } from '@shared/documents'

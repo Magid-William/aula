@@ -113,7 +113,6 @@ win:
   target:
     - target: nsis
       arch: [x64, arm64]
-  artifactName: Aula-${version}-win-${arch}.${ext}
 nsis:
   oneClick: true
   perMachine: false

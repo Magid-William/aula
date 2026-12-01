@@ -45,7 +45,7 @@ export function InboxList({ entries, items, chatLinked }: { entries: InboxEntry[
   useEffect(() => {
     if (!selected) return
     const el = document.getElementById(`entry-${selected}`)
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    el?.scrollIntoView({ block: 'nearest', behavior: document.documentElement.classList.contains('reduce-motion') ? 'auto' : 'smooth' })
   }, [selected])
 
   const toggle = (e: InboxEntry) => {

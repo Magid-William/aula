@@ -7,7 +7,7 @@
 // abre nunca (DangerClassifier + guarda de red); lo demás que no es de lectura pide permiso al estudiante (ApprovalBroker:
 // sin respuesta a tiempo = denegado). Las contraseñas no se leen ni se escriben nunca.
 import { tr } from '@shared/ai/i18n'
-import { app, powerMonitor } from 'electron'
+import { powerMonitor } from 'electron'
 import type { PlatformAccount } from '@shared/settings/platforms'
 import type { PlatformAccountView, PlatformApprovalRequest, PlatformApprovalResolution, PlatformCourse, PlatformProbeResult } from '@shared/platforms/types'
 import {
