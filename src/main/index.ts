@@ -130,8 +130,10 @@ if (!primaryInstance) {
     if (serverMode) for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => app.quit())
     // si el llavero no deja leer secrets.enc, el almacén se bloquea (sin perder nada) y la interfaz lo avisa
     setSecretStore(new SafeStorageSecretStore((status) => emit('secrets.changed', status)))
-    // con un proxy del sistema (redes de centros), las peticiones del proceso principal lo usan
-    await useSystemProxy().catch((e) => log.warn('[red] proxy', e))
+    // con un proxy del sistema (redes de centros), las peticiones del proceso principal lo usan; sin bloquear la ventana si tarda
+    const proxyPromise = useSystemProxy().catch((e) => log.warn('[red] proxy', e))
+    if (serverMode) await proxyPromise
+    else await Promise.race([proxyPromise, new Promise<void>((r) => setTimeout(r, 300))])
     loadSettings()
     // un solo idioma para todo lo que genera el proceso principal (tr(), motor, listas, documentos…), fijado ANTES de
     // registrar los handlers: el de la interfaz de Aula
@@ -145,20 +147,26 @@ if (!primaryInstance) {
     registerAllHandlers()
     // capturas y desarrollo: seis semanas de estudio simuladas con el motor real
     if (!app.isPackaged && process.env.AULA_SEED === 'demo') await import('./dev/seed').then((m) => { m.seedDemoProgress(); m.seedDemoCalendar() }).catch((e) => log.warn('[seed]', e))
-    if (!serverMode) installMenu()
-    installRasterizer()
-    installIngestWorker()
-    startBackground()
     // si la interfaz se cae, la ventana se recarga sola en vez de quedarse en blanco
     installRecovery()
     // la interfaz ya no va por file://: sus preferencias de localStorage pasan una vez a app://aula
     await migrateFileStorage(paths.browserData())
     // como servidor no hay ventana: esperamos a que el servidor remoto quede levantado (si falla, salir con error)
     if (serverMode) {
+      installRasterizer()
+      installIngestWorker()
+      startBackground()
       await remoteInitPromise()
       return
     }
     createMainWindow()
+    // menú, workers secundarios y tareas de fondo arrancan justo tras empezar a cargar la ventana
+    setImmediate(() => {
+      installMenu()
+      installRasterizer()
+      installIngestWorker()
+      startBackground()
+    })
     // macOS emite `activate` al lanzar la app y al pulsar su icono del Dock: con AULA_HIDDEN no enseña nada
     app.on('activate', () => {
       if (windowsAlwaysHidden()) return

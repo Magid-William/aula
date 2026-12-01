@@ -13,7 +13,7 @@ import { importSourceIntoPack, type ImportOptions } from '../ingest'
 import { log } from '../log'
 import { rebuildCourseIndex, searchCourse } from '../search'
 import { writeJSONAtomic } from '../fs'
-import { getLibrary, SafePath, writeJSONFile } from '../store'
+import { getLibrary, SafePath, writeJSONFile, type PackStore } from '../store'
 import { withFileLock } from '../store/lock'
 import { DocumentAnnotationStore } from './annotations'
 import { assetUrl, documentsRoot, importsIndexPath, loadImports, loadImportsForWrite, locate, locatedImport, locatedSaved, locatedSource, modeFor, type LocatedDocument } from './locate'
@@ -99,11 +99,17 @@ export function listLibrary(): DocumentLibrary {
   const recents = new Map(loadRecent().map((r) => [r.key, r]))
   const items: DocumentEntry[] = []
   const courses: DocumentCourse[] = []
-  for (const summary of lib.listPacks()) {
-    const store = lib.openPack(summary.id)
+  const packed: { updated: string; store: PackStore; pack: Pack }[] = []
+  for (const id of lib.packIDs()) {
+    const store = lib.openPack(id)
     if (!store) continue
-    let pack: Pack
-    try { pack = store.loadPack() } catch { continue }
+    try {
+      const pack = store.loadPack()
+      packed.push({ updated: pack.updated, store, pack })
+    } catch { /* curso ilegible */ }
+  }
+  packed.sort((a, b) => b.updated.localeCompare(a.updated))
+  for (const { store, pack } of packed) {
     const course = courseOf(pack, store.id)
     courses.push(course)
     for (const meta of pack.sources) {
