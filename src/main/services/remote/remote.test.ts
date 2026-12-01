@@ -556,4 +556,20 @@ describe('lo que recibe el dispositivo', () => {
     expect(pairingPage('en', 'x', 'server')).toContain('your Aula server')
     expect(JSON.parse(REMOTE_MANIFEST)).toMatchObject({ display: 'standalone', start_url: '/' })
   })
+
+  it('owner no puede invocar app.openExternal y DeviceRegistry recupera desde .bak sin perder dispositivos', () => {
+    expect(ownerVerdict('app.openExternal')).toBe('deny')
+    const dir = mkdtempSync(join(tmpdir(), 'aula-dev-bak-'))
+    const file = join(dir, 'devices.json')
+    const r = new DeviceRegistry(file)
+    const { token } = r.completePairing(r.startPairing().code, 'iPhone', 'iphone')
+    // Segundo guardado crea .bak con el primer dispositivo
+    r.completePairing(r.startPairing().code, 'iPad', 'ipad')
+    // Corromper el archivo principal: debe recuperar desde .bak
+    writeFileSync(file, '{corrupto')
+    const recovered = new DeviceRegistry(file)
+    expect(recovered.authenticate(token)?.name).toBe('iPhone')
+    expect(REMOTE_BRIDGE_JS).toContain("deliver('remote.connection', { online: false })")
+    expect(REMOTE_BRIDGE_JS).toContain("deliver('remote.connection', { online: true })")
+  })
 })

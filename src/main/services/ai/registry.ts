@@ -262,9 +262,12 @@ interface CacheItem {
 }
 
 const availabilityCache = new Map<string, CacheItem>()
+let availabilityEpoch = 0
+const lmstudioLoading = new Map<string, Promise<void>>()
 
 /** Olvida las comprobaciones guardadas (de un proveedor o de todos). */
 export function invalidateAvailability(providerId?: string): void {
+  availabilityEpoch++
   if (!providerId) availabilityCache.clear()
   else for (const k of [...availabilityCache.keys()]) if (k.startsWith(providerId + '|')) availabilityCache.delete(k)
 }
@@ -364,56 +367,73 @@ async function probeLMStudioNative(entry: ProviderEntry, deps: ProviderDeps, hea
   return undefined
 }
 
-/** Carga el modelo en LM Studio bajo demanda (v1 REST, solo en loopback) si está instalado pero aún no cargado en memoria. */
+/** Carga el modelo en LM Studio bajo demanda (v1 REST, solo en loopback) si está instalado pero aún no cargado en memoria.
+ *  Deduplica cargas concurrentes por (origin, model) para evitar cargar varias instancias en VRAM a la vez. */
 async function ensureLMStudioModelLoaded(provider: ProviderConfig, model: string, deps: ProviderDeps, signal?: AbortSignal): Promise<void> {
   if (!model) return
+  if (signal?.aborted) throw new AIError('cancelled', tr('Cancelado.', 'Cancelled.'), { code: 'cancelled' })
   const origin = isLoopbackURL(provider.baseURL)
   if (!origin) return
-  const d = resolveDeps(deps)
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (provider.secretRef) {
-    const key = d.secrets.get(provider.secretRef)
-    if (key) headers.Authorization = `Bearer ${key.trim()}`
-  }
-  const probeCtl = new AbortController()
-  const probeTimer = setTimeout(() => probeCtl.abort(), 2000)
-  const onAbort = () => probeCtl.abort()
-  signal?.addEventListener('abort', onAbort, { once: true })
-  let needsLoad = false
-  try {
-    const res = await d.http.fetch(`${origin}/api/v1/models`, { method: 'GET', headers, signal: probeCtl.signal })
-    if (res.status < 200 || res.status >= 300) return
-    const json = tryParseJSON(await res.text()) as { models?: unknown } | undefined
-    if (!json || !Array.isArray(json.models)) return
-    const row = json.models.find((item) => item && typeof item === 'object' && (item as Record<string, unknown>).key === model) as Record<string, unknown> | undefined
-    if (!row) return
-    const instances = Array.isArray(row.loaded_instances) ? row.loaded_instances : []
-    needsLoad = instances.length === 0
-  } catch {
-    return
-  } finally {
-    clearTimeout(probeTimer)
-    signal?.removeEventListener('abort', onAbort)
-  }
-  if (!needsLoad) return
-  const loadCtl = new AbortController()
-  const loadTimer = setTimeout(() => loadCtl.abort(), 180_000)
-  const onLoadAbort = () => loadCtl.abort()
-  signal?.addEventListener('abort', onLoadAbort, { once: true })
-  try {
-    const res = await d.http.fetch(`${origin}/api/v1/models/load`, {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model }),
-      signal: loadCtl.signal
+  const key = `${origin}|${model}`
+  let task = lmstudioLoading.get(key)
+  if (!task) {
+    task = (async () => {
+      const d = resolveDeps(deps)
+      const headers: Record<string, string> = { Accept: 'application/json' }
+      if (provider.secretRef) {
+        const secret = d.secrets.get(provider.secretRef)
+        if (secret) headers.Authorization = `Bearer ${secret.trim()}`
+      }
+      const probeCtl = new AbortController()
+      const probeTimer = setTimeout(() => probeCtl.abort(), 2000)
+      let needsLoad = false
+      try {
+        const res = await d.http.fetch(`${origin}/api/v1/models`, { method: 'GET', headers, signal: probeCtl.signal })
+        if (res.status < 200 || res.status >= 300) return
+        const json = tryParseJSON(await res.text()) as { models?: unknown } | undefined
+        if (!json || !Array.isArray(json.models)) return
+        const row = json.models.find((item) => item && typeof item === 'object' && (item as Record<string, unknown>).key === model) as Record<string, unknown> | undefined
+        if (!row) return
+        const instances = Array.isArray(row.loaded_instances) ? row.loaded_instances : []
+        needsLoad = instances.length === 0
+      } catch {
+        return
+      } finally {
+        clearTimeout(probeTimer)
+      }
+      if (!needsLoad) return
+      const loadCtl = new AbortController()
+      const loadTimer = setTimeout(() => loadCtl.abort(), 180_000)
+      try {
+        const res = await d.http.fetch(`${origin}/api/v1/models/load`, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model }),
+          signal: loadCtl.signal
+        })
+        if (res.status >= 200 && res.status < 300) invalidateAvailability(provider.id)
+      } catch (err) {
+        log.warn(`IA: no se pudo cargar automáticamente «${model}» en LM Studio`, err)
+      } finally {
+        clearTimeout(loadTimer)
+      }
+    })().finally(() => {
+      if (lmstudioLoading.get(key) === task) lmstudioLoading.delete(key)
     })
-    if (res.status >= 200 && res.status < 300) invalidateAvailability(provider.id)
-  } catch (err) {
-    if (signal?.aborted) throw new AIError('cancelled', tr('Cancelado.', 'Cancelled.'), { code: 'cancelled' })
-    log.warn(`IA: no se pudo cargar automáticamente «${model}» en LM Studio`, err)
+    lmstudioLoading.set(key, task)
+  }
+  if (!signal) return task
+  let onAbort: (() => void) | undefined
+  try {
+    await Promise.race([
+      task,
+      new Promise<never>((_, reject) => {
+        onAbort = () => reject(new AIError('cancelled', tr('Cancelado.', 'Cancelled.'), { code: 'cancelled' }))
+        signal.addEventListener('abort', onAbort, { once: true })
+      })
+    ])
   } finally {
-    clearTimeout(loadTimer)
-    signal?.removeEventListener('abort', onLoadAbort)
+    if (onAbort) signal.removeEventListener('abort', onAbort)
   }
 }
 
@@ -503,11 +523,15 @@ async function probeEntry(e: ProviderEntry, deps: ProviderDeps, refresh: boolean
       return { available: false, reason: err instanceof Error ? err.message : String(err) }
     }
   }
+  const epoch = availabilityEpoch
   const pending = run()
   availabilityCache.set(key, { at: now, ttl: 0, pending })
   const value = await pending
-  const ttl = reg?.probeTTLms ?? (value.available ? 60_000 : 15_000)
-  availabilityCache.set(key, { at: Date.now(), ttl, value })
+  // Si se invalidó la caché mientras el sondeo estaba en vuelo, no guardamos el resultado obsoleto
+  if (epoch === availabilityEpoch) {
+    const ttl = reg?.probeTTLms ?? (value.available ? 60_000 : 15_000)
+    availabilityCache.set(key, { at: Date.now(), ttl, value })
+  }
   return value
 }
 

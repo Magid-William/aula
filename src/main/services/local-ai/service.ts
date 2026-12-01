@@ -321,6 +321,9 @@ export class LocalAIService {
       promise.then(
         () => {
           if (this.startTask === task) this.startTask = undefined
+          // Incluso si quien pidió el arranque canceló mientras cargaba, el motor queda vigilado por inactividad
+          this.touch()
+          this.startIdleWatcher()
         },
         () => {
           if (this.startTask === task) this.startTask = undefined
@@ -328,15 +331,24 @@ export class LocalAIService {
       )
     }
     const pending = this.startTask!.promise
-    const server = signal
-      ? await Promise.race([
+    let server: RunningServer
+    if (signal) {
+      if (signal.aborted) throw new CancelledError()
+      let onAbort: (() => void) | undefined
+      try {
+        server = await Promise.race([
           pending,
           new Promise<never>((_, reject) => {
-            if (signal.aborted) reject(new CancelledError())
-            signal.addEventListener('abort', () => reject(new CancelledError()), { once: true })
+            onAbort = () => reject(new CancelledError())
+            signal.addEventListener('abort', onAbort, { once: true })
           })
         ])
-      : await pending
+      } finally {
+        if (onAbort) signal.removeEventListener('abort', onAbort)
+      }
+    } else {
+      server = await pending
+    }
     this.touch()
     this.startIdleWatcher()
     return server

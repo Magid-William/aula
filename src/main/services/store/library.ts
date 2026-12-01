@@ -1,11 +1,12 @@
 // Biblioteca de cursos (port de Library en StudyModel/Store.swift): lista, crea, abre, borra, exporta e importa cursos.
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { IDs } from '@engine/base/ids'
 import { readyTopicCount, writtenTopicCount } from '@engine/study/topics'
 import { decodePack, encodePack, packHasExam, type ItemID, type Pack, type PackSummary } from '@shared/schema'
 import { tr } from '@shared/ai/i18n'
+import { renameOver } from '../fs'
 import { ChangeHistory } from './history/changeHistory'
 import { readJSONFile, writeJSONFile } from './jsonFile'
 import { copyTree, IMPORTED_MARK, PackStore } from './packStore'
@@ -129,7 +130,7 @@ export class Library {
     }
     const bin = join(this.root, 'Eliminados')
     mkdirSync(bin, { recursive: true })
-    renameSync(dir, join(bin, `${id}-${Math.floor(Date.now() / 1000)}`))
+    renameOver(dir, uniqueTrashPath(bin, id))
     this.onPackWrite?.(id)
   }
 
@@ -188,7 +189,7 @@ export class Library {
         writeJSONFile(join(dest, 'pack.json'), encodePack(pack))
       } catch (err) {
         // al sustituir, si no se pudo copiar el nuevo, vuelve el de antes
-        if (parked) { rmSync(dest, { recursive: true, force: true }); renameSync(parked, dest) }
+        if (parked) { rmSync(dest, { recursive: true, force: true }); renameOver(parked, dest) }
         throw err
       }
       // ids de ejercicio y de tarjeta repetidos entre habilidades: cada habilidad con los suyos (el progreso los indexa por id)
@@ -227,13 +228,20 @@ export class Library {
     if (!existsSync(dir)) return undefined
     const bin = join(this.root, 'Eliminados')
     mkdirSync(bin, { recursive: true })
-    const parked = join(bin, `${id}-${Math.floor(Date.now() / 1000)}`)
-    renameSync(dir, parked)
+    const parked = uniqueTrashPath(bin, id)
+    renameOver(dir, parked)
     if (!existsSync(join(incoming, 'progress.json')) && existsSync(join(parked, 'progress.json'))) {
       try { copyFileSync(join(parked, 'progress.json'), join(incoming, 'progress.json')) } catch { /* sin progreso */ }
     }
     return parked
   }
+}
+
+/** Destino único en `Eliminados/`: `<id>-<seg>` normalmente, y con sufijo si se borra dos veces en el mismo segundo. */
+function uniqueTrashPath(bin: string, id: ItemID): string {
+  const base = join(bin, `${id}-${Math.floor(Date.now() / 1000)}`)
+  if (!existsSync(base)) return base
+  return `${base}-${IDs.short(4)}`
 }
 
 /** ¿Tiene forma de pack.json? Un título de texto y, si hay temas, una lista. */

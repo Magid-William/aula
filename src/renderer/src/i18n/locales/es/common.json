@@ -68,7 +68,10 @@
     "generic": "Algo salió mal",
     "retry": "Vuelve a intentarlo en un momento.",
     "screen": "Esta pantalla no se pudo mostrar. Tus cursos y tu progreso están a salvo.",
-    "details": "Detalles técnicos"
+    "details": "Detalles técnicos",
+    "reloadApp": "Recargar Aula",
+    "goHome": "Ir a Hoy",
+    "reconnecting": "Reconectando con Aula…"
   },
   "approval": {
     "action": {

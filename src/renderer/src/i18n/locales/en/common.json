@@ -68,7 +68,10 @@
     "generic": "Something went wrong",
     "retry": "Try again in a moment.",
     "screen": "This screen couldn’t be shown. Your courses and progress are safe.",
-    "details": "Technical details"
+    "details": "Technical details",
+    "reloadApp": "Reload Aula",
+    "goHome": "Go to Today",
+    "reconnecting": "Reconnecting to Aula…"
   },
   "approval": {
     "action": {

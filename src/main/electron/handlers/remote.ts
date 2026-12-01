@@ -1,8 +1,15 @@
 // IPC del acceso desde los dispositivos del estudiante (Ajustes → Tus dispositivos). La lógica está en ../remote.
-import { app } from 'electron'
 import { invalidArgs } from '@main/services/errors'
 import { handle } from '../rpc'
 import { remoteAccess } from '../remote'
+import { registerFinalShutdownHook, registerShutdownHook } from '../shutdown'
+
+let initTask: Promise<void> | null = null
+
+/** Promesa de arranque del acceso remoto (en `--server` se espera antes de dar por listo el servidor). */
+export function remoteInitPromise(): Promise<void> {
+  return initTask ?? Promise.resolve()
+}
 
 export function register(): void {
   const remote = remoteAccess()
@@ -26,8 +33,8 @@ export function register(): void {
   })
   handle('remote.tailnetLogin', () => remote.tailnetLogin())
   handle('remote.tailnetLogout', () => remote.tailnetLogout())
-  void remote.init()
-  // al salir: se para el servidor y el proceso de Tailscale (y en will-quit se asegura que no quede bloqueando el .exe)
-  app.on('before-quit', () => { void remote.shutdown() })
-  app.on('will-quit', () => { remote.terminateSidecar() })
+  initTask = remote.init()
+  // al salir: esperamos cierre limpio de servidor + Tailscale y solo al final escalamos con terminateSidecar()
+  registerShutdownHook('remote', () => remote.shutdown())
+  registerFinalShutdownHook('remote-sidecar', () => remote.terminateSidecar())
 }

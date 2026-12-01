@@ -204,7 +204,11 @@ export function startBackground(): void {
   const current = getMainWindow()
   if (current) guardWindow(current)
   app.on('browser-window-created', (_e, win) => setImmediate(() => { if (win === getMainWindow()) guardWindow(win) }))
-  app.on('before-quit', () => { quitting = true })
+  app.on('before-quit', () => {
+    quitting = true
+    center.stop()
+    studyReminders().stop()
+  })
 
   // al despertar el ordenador (o desbloquearlo): lo perdido, con tope, y los recordatorios
   const wake = () => {

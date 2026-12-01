@@ -76,6 +76,7 @@ export function LMStudioPanel({
   const [results, setResults] = useState<LMStudioSearchResult[] | null>(null)
   const [dlJob, setDlJob] = useState<{ model: string; job: LMStudioDownloadJob } | null>(null)
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pollGenRef = useRef(0)
   const aliveRef = useRef(true)
 
   const refreshStatus = async (force = true): Promise<LMStudioStatus | null> => {
@@ -96,11 +97,17 @@ export function LMStudioPanel({
   }
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      pollGenRef.current += 1
+      if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null }
+      return
+    }
     void refreshStatus(true)
     const off = api.on('ai.changed', () => void refreshStatus(false))
     return () => {
       off()
+      pollGenRef.current += 1
+      if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -228,15 +235,16 @@ export function LMStudioPanel({
     }
   }
 
-  const pollDownload = (model: string, jobId: string) => {
+  const pollDownload = (model: string, jobId: string, gen: number, misses = 0) => {
+    if (pollRef.current) clearTimeout(pollRef.current)
     pollRef.current = setTimeout(async () => {
-      if (!aliveRef.current) return
+      if (!aliveRef.current || pollGenRef.current !== gen) return
       try {
         const job = await lmstudioClient.downloadStatus(jobId)
-        if (!aliveRef.current) return
+        if (!aliveRef.current || pollGenRef.current !== gen) return
         setDlJob({ model, job })
         if (job.status === 'downloading' || job.status === 'paused') {
-          pollDownload(model, jobId)
+          pollDownload(model, jobId, gen, 0)
         } else {
           if (job.status === 'completed') toast.success(t('ai.lmstudioPanel.downloadDone'))
           else if (job.status === 'already_downloaded') toast.info(t('ai.lmstudioPanel.downloadAlready'))
@@ -244,17 +252,25 @@ export function LMStudioPanel({
           await refreshStatus(true)
           if (aliveRef.current) onChanged()
         }
-      } catch {
-        if (aliveRef.current) setDlJob(null)
+      } catch (err) {
+        if (!aliveRef.current || pollGenRef.current !== gen) return
+        if (misses < 2) {
+          pollDownload(model, jobId, gen, misses + 1)
+          return
+        }
+        setDlJob(null)
+        toast.error(t('ai.lmstudioPanel.downloadFailed', { message: err instanceof Error ? err.message : '' }))
       }
-    }, 1200)
+    }, misses > 0 ? 2400 : 1200)
   }
 
   const handleDownload = async (model: string) => {
-    if (pollRef.current) clearTimeout(pollRef.current)
+    const gen = ++pollGenRef.current
+    if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null }
     setBusyAction(`dl:${model}`)
     try {
       const job = await lmstudioClient.download({ model, ...(quant ? { quantization: quant } : {}) })
+      if (!aliveRef.current || pollGenRef.current !== gen) return
       setDlJob({ model, job })
       if (job.status === 'already_downloaded') {
         toast.info(t('ai.lmstudioPanel.downloadAlready'))
@@ -264,12 +280,12 @@ export function LMStudioPanel({
         await refreshStatus(true)
         onChanged()
       } else if (job.jobId) {
-        pollDownload(model, job.jobId)
+        pollDownload(model, job.jobId, gen, 0)
       }
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
-      setBusyAction(null)
+      if (aliveRef.current) setBusyAction(null)
     }
   }
 

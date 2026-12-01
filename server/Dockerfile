@@ -86,5 +86,5 @@ ENV AULA_HOME=/data \
     container=oci
 VOLUME ["/data"]
 HEALTHCHECK --interval=1m --timeout=10s --start-period=2m CMD ["/usr/local/bin/aula-server", "health"]
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/aula-server"]
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/usr/local/bin/aula-server"]
 CMD ["run"]

@@ -69,11 +69,18 @@ export const REMOTE_BRIDGE_JS = String.raw`(function () {
   }
   // eventos: una respuesta que no termina, con un evento JSON por línea (se reconecta sola)
   var retry = 500
+  var offline = false
   function listen() {
     fetch('/events', { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
       if (res.status === 401) { gone(); return }
       if (!res.ok || !res.body) throw new Error('events ' + res.status)
       retry = 500
+      if (offline) {
+        offline = false
+        deliver('remote.connection', { online: true })
+        // solo al volver tras un corte real: cada pantalla vuelve a pedir lo que pudo perderse
+        deliver('remote.reconnected', {})
+      }
       var reader = res.body.getReader()
       var decoder = new TextDecoder()
       var pending = ''
@@ -92,10 +99,12 @@ export const REMOTE_BRIDGE_JS = String.raw`(function () {
       }
       return pump()
     }).catch(function () {
+      if (!offline) {
+        offline = true
+        deliver('remote.connection', { online: false })
+      }
       setTimeout(listen, retry)
       retry = Math.min(retry * 2, 15000)
-      // al volver la conexión puede haberse perdido algo: que cada pantalla vuelva a pedir sus datos
-      deliver('remote.reconnected', {})
     })
   }
   window.aula = {

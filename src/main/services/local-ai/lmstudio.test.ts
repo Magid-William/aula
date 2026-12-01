@@ -314,4 +314,14 @@ describe('LMStudioService', () => {
     await expect(svc.download({ model: 'a/b', quantization: '--bad' })).rejects.toMatchObject({ code: 'invalid_args' })
     expect(loadPresetConfig('low-memory', 2048).contextLength).toBe(2048)
   })
+
+  it('impide activar LM Studio con select:true si está desactivado en el host y borra el token al cambiar de puerto', async () => {
+    settings.ai.providers.push({ id: 'lmstudio', kind: 'lmstudio', label: 'LM Studio', baseURL: `http://127.0.0.1:${srv.port}/v1`, enabled: false })
+    secrets.set('ai.key.lmstudio', 'tok-old-port')
+    const svc = makeService()
+    await expect(svc.load({ model: 'qwen3-8b-instruct', select: true })).rejects.toMatchObject({ code: 'forbidden' })
+    // Cambiar de puerto borra la clave anterior para no filtrarla a otro servicio local
+    await svc.setPort({ port: srv.port + 1 })
+    expect(secrets.get('ai.key.lmstudio')).toBeNull()
+  })
 })
