@@ -45,9 +45,9 @@ export function DevicesSection() {
   // mientras llega el estado, solo el título (sin un hueco entre dos filetes)
   if (!status) return <Section title={t('devices.title')} rule={false} />
   const server = status.server === true
-  const windows = !server && api.platform === 'win32'
-  const dk = (k: string): string => (windows ? `devices.win.${k}` : `devices.${k}`)
-  const fallbackName = server ? 'aula-server' : windows ? 'aula-windows' : 'aula-mac'
+  const hostKind: 'mac' | 'win' | 'linux' = !server && api.platform === 'win32' ? 'win' : !server && api.platform === 'linux' ? 'linux' : 'mac'
+  const dk = (k: string): string => (hostKind === 'mac' ? `devices.${k}` : `devices.${hostKind}.${k}`)
+  const fallbackName = server ? 'aula-server' : hostKind === 'win' ? 'aula-windows' : hostKind === 'linux' ? 'aula-linux' : 'aula-mac'
   const on = status.enabled
   const net = status.tailnet
   const ready = on && net.state === 'running'
@@ -59,8 +59,8 @@ export function DevicesSection() {
       ? status.connected
         ? t('devices.connected', { count: status.connected })
         : t('devices.ready')
-      : windows && net.state === 'needsApproval'
-        ? t('devices.win.netNeedsApproval')
+      : hostKind !== 'mac' && net.state === 'needsApproval'
+        ? t(`devices.${hostKind}.netNeedsApproval`)
         : t(`devices.net.${net.state}`)
 
   return (
@@ -75,7 +75,7 @@ export function DevicesSection() {
 
       {on && (
         <div className="mt-4 flex flex-col">
-          <Network status={status} windows={windows} fallbackName={fallbackName} name={name} busy={busy} run={run} />
+          <Network status={status} hostKind={hostKind} fallbackName={fallbackName} name={name} busy={busy} run={run} />
 
           {ready && (
             <div className="border-t-[0.5px] border-line-soft py-3">
@@ -159,10 +159,10 @@ export function DevicesSection() {
 }
 
 /** La red privada: qué falta para que los dispositivos encuentren este equipo, con el único botón que toca en cada caso. */
-function Network({ status, windows, fallbackName, name, busy, run }: { status: RemoteStatus; windows: boolean; fallbackName: string; name: string; busy: boolean; run: (call: () => Promise<RemoteStatus>) => Promise<void> }) {
+function Network({ status, hostKind, fallbackName, name, busy, run }: { status: RemoteStatus; hostKind: 'mac' | 'win' | 'linux'; fallbackName: string; name: string; busy: boolean; run: (call: () => Promise<RemoteStatus>) => Promise<void> }) {
   const { t } = useTranslation('settings')
   const net = status.tailnet
-  const dk = (k: string): string => (windows ? `devices.win.${k}` : `devices.${k}`)
+  const dk = (k: string): string => (hostKind === 'mac' ? `devices.${k}` : `devices.${hostKind}.${k}`)
   const row = 'flex items-center justify-between gap-4 border-t-[0.5px] border-line-soft py-3'
   switch (net.state) {
     case 'running':

@@ -19,21 +19,21 @@ import { api } from '@renderer/lib/api'
 
 const QUANT_OPTIONS = ['Q2_K', 'Q3_K_M', 'Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0'] as const
 
-function fmtBytes(n: number): string {
+export function fmtBytes(n: number): string {
   if (n >= 1e9) return `${(n / 1e9).toFixed(1)} GB`
   if (n >= 1e6) return `${Math.round(n / 1e6)} MB`
   return `${Math.round(n / 1e3)} kB`
 }
 
-function modelMeta(m: LMStudioModel): string {
+export function modelMeta(m: LMStudioModel, labels: { tools?: string; vision?: string } = {}): string {
   const parts: string[] = []
   if (m.parameters) parts.push(m.parameters)
   if (m.quantization) parts.push(m.quantization)
   if (m.sizeBytes) parts.push(fmtBytes(m.sizeBytes))
   if (m.context) parts.push(`${Math.round(m.context / 1000)}K`)
   else if (m.contextMax) parts.push(`≤${Math.round(m.contextMax / 1000)}K`)
-  if (m.tools) parts.push('tools')
-  if (m.vision) parts.push('vision')
+  if (m.tools) parts.push(labels.tools ?? 'tools')
+  if (m.vision) parts.push(labels.vision ?? 'vision')
   return parts.join(' · ')
 }
 
@@ -403,7 +403,7 @@ export function LMStudioPanel({
           ) : (
             chatModels.map((m) => {
               const isBusy = busyModel === m.id || busyModel === '__all__'
-              const meta = modelMeta(m)
+              const meta = modelMeta(m, { tools: t('ai.lmstudioPanel.capTools'), vision: t('ai.lmstudioPanel.capVision') })
               return (
                 <div
                   key={m.id}

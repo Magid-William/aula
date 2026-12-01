@@ -31,7 +31,7 @@ import { emit } from './rpc'
 import { createMainWindow, getMainWindow } from './window'
 import { startHiddenAtLogin } from './visibility'
 import { focusMainWindow, postAutomationNotice, postReminderNotice, setUnreadBadge, withdrawNotices } from './notifications'
-import { hideTray, showTray, updateTray } from './tray'
+import { hideTray, showTray } from './tray'
 
 const APP_ID = 'com.luumlabs.aula'
 let quitting = false

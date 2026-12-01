@@ -1,7 +1,6 @@
 // IPC de «Crear curso» (create.*) y del equipo que crea y amplía cursos (generation.*). La lógica vive en
 // `@main/services/pipeline`; aquí se validan los argumentos, se avisa a la interfaz y se pone lo que solo tiene Electron: el
 // navegador de plataformas (con la sesión del estudiante) y el dibujante de páginas para las herramientas de la IA.
-import { app } from 'electron'
 import { IDs } from '@engine/base/ids'
 import type { GenerationRequest } from '@engine/pipeline'
 import type { PageInfo } from '@engine/platforms/page'
@@ -10,7 +9,6 @@ import { invalidArgs } from '@main/services/errors'
 import { tr } from '@shared/ai/i18n'
 import { userFiles } from '@main/services/userFiles'
 import { registerShutdownHook } from '../shutdown'
-import { log } from '@main/services/log'
 import { createGenerationService, type GenerationService } from '@main/services/pipeline'
 import type { BrowserPage, PlatformAccess } from '@main/services/tools'
 import { emit, handle } from '../rpc'

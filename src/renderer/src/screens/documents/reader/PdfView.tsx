@@ -392,10 +392,12 @@ function NotePins({ marks, vp, width }: { marks: DocumentAnnotation[]; vp: PageV
         return (
           <button
             key={m.id}
+            type="button"
             title={m.note}
+            aria-label={m.note || m.text || 'Note'}
             onMouseUp={(e) => e.stopPropagation()}
             onClick={() => set({ selectedMark: m.id, showSidebar: true, sidebar: 'marks' })}
-            className="absolute z-[2] grid h-[22px] w-[22px] place-items-center rounded-full shadow-[var(--e2)] text-[#3a2e10] hover:scale-110 transition-transform"
+            className="absolute z-[2] touch-target grid h-[22px] w-[22px] place-items-center rounded-full shadow-[var(--e2)] text-[#3a2e10] hover:scale-110 transition-transform"
             style={{ left: Math.min(width - 26, Math.max(width - 30, b.x + b.w + 6)), top, background: markCSS(m.color, 1) }}
           >
             <Icon name="note" size={12} />

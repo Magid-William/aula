@@ -159,7 +159,7 @@ export class StudyReminders {
     this.write(file)
   }
 
-  private dailyNotice(p: Planned, study: HomeSummary | null): StudyReminderNotice | null {
+  private dailyNotice(_p: Planned, study: HomeSummary | null): StudyReminderNotice | null {
     if (!this.o.packs().length) return null // sin cursos no hay nada que estudiar
     const goal = study?.today.minutesGoal ?? 30
     if (study && study.today.minutesDone >= goal) return null // ya cumplió la meta de hoy: no se insiste

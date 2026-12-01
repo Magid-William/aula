@@ -4,7 +4,6 @@
 import { tmpdir } from 'node:os'
 import type { InstalledLocalApp } from '@shared/agents'
 import type {
-  LMStudioDownloadArgs,
   LMStudioDownloadJob,
   LMStudioLoadArgs,
   LMStudioLoadConfig,
@@ -13,7 +12,6 @@ import type {
   LMStudioModel,
   LMStudioSearchResult,
   LMStudioServerActionArgs,
-  LMStudioSetPortArgs,
   LMStudioStatus,
   LMStudioUnloadArgs
 } from '@shared/agents/lmstudio'

@@ -86,11 +86,11 @@ export default function SettingsScreen() {
     : remote
       ? canManageAI
         ? t('remote.subtitleAI')
-        : (api.server ? t('remote.subtitleServer') : api.host === 'windows' ? t('remote.subtitleWin') : t('remote.subtitle'))
+        : (api.server ? t('remote.subtitleServer') : api.host === 'windows' ? t('remote.subtitleWin') : api.host === 'linux' ? t('remote.subtitleLinux') : t('remote.subtitle'))
       : null
   const body: Record<SettingsSection, ReactNode> = {
     ai: (
-      <Section title={t('ai.title')} detail={!canManageAI ? (api.server ? t('ai.remote.detailServer') : api.host === 'windows' ? t('ai.remote.detailWin') : t('ai.remote.detail')) : t('ai.auto')} rule={false}>
+      <Section title={t('ai.title')} detail={!canManageAI ? (api.server ? t('ai.remote.detailServer') : api.host === 'windows' ? t('ai.remote.detailWin') : api.host === 'linux' ? t('ai.remote.detailLinux') : t('ai.remote.detail')) : t('ai.auto')} rule={false}>
         {canManageAI ? <AIPicker plain /> : <AIChoices />}
       </Section>
     ),
