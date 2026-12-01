@@ -96,7 +96,12 @@ export function registerAppProtocol(root = rendererRoot()): void {
       return new Response('Not found', { status: 404 })
     }
     const type = mimeFor(file)
-    const headers: Record<string, string> = { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache' }
+    const immutable = new URL(req.url).pathname.startsWith('/assets/')
+    const headers: Record<string, string> = {
+      'content-type': type,
+      'x-content-type-options': 'nosniff',
+      'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache'
+    }
     if (type.startsWith('text/html')) headers['content-security-policy'] = APP_CSP
     return new Response(req.method === 'HEAD' ? null : new Uint8Array(data), { status: 200, headers })
   })

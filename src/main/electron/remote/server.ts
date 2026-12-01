@@ -12,8 +12,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
-import { gzipSync } from 'node:zlib'
+import { readFile } from 'node:fs/promises'
+import { gzip } from 'node:zlib'
+import { promisify } from 'node:util'
 import type { AddressInfo } from 'node:net'
+
+const gzipAsync = promisify(gzip)
 import { PairingError, type DeviceRegistry, type RemoteDeviceView } from '@main/services/remote/devices'
 import { noopValue, reachesDevices, remoteCall, rewriteAssets } from '@main/services/remote/policy'
 import { DEVICE_VIEWPORT, pairingPage, REMOTE_BRIDGE_JS, REMOTE_MANIFEST } from '@main/services/remote/bridge'
@@ -389,7 +393,7 @@ export class RemoteServer {
   }
 
   /** La interfaz: sus archivos tal cual; la página, con el puente delante y solo para un dispositivo emparejado. */
-  private page(req: IncomingMessage, res: ServerResponse, path: string, device: RemoteDeviceView | undefined, head: boolean): void {
+  private async page(req: IncomingMessage, res: ServerResponse, path: string, device: RemoteDeviceView | undefined, head: boolean): Promise<void> {
     const paired = !!device
     const file = resolveAppUrl('app://aula' + path, this.o.rendererRoot)
     if (!file) return this.fail(res, 404, 'not_found')
@@ -397,7 +401,7 @@ export class RemoteServer {
     if (type.startsWith('text/html')) {
       if (!paired) { res.writeHead(302, { location: '/pair', 'cache-control': 'no-store' }); res.end(); return }
       let html: string
-      try { html = readFileSync(file, 'utf8') } catch { return this.fail(res, 404, 'not_found') }
+      try { html = await readFile(file, 'utf8') } catch { return this.fail(res, 404, 'not_found') }
       // la página trae su propia política en una etiqueta <meta>; aquí vale la del servidor, y el puente va antes que la app.
       // También trae su «viewport» de escritorio: se cambia por el de un dispositivo (uno solo: las apps nativas retocan el
       // primero que encuentran, y hasta entonces mandaba el último)
@@ -412,7 +416,7 @@ export class RemoteServer {
       let gz = immutable ? this.gzipCache.get(file) : undefined
       if (!gz) {
         try {
-          gz = gzipSync(readFileSync(file), { level: 6 })
+          gz = await gzipAsync(await readFile(file), { level: 6 })
         } catch {
           return this.fail(res, 404, 'not_found')
         }
@@ -424,6 +428,7 @@ export class RemoteServer {
           this.gzipCache.set(file, gz)
         }
       }
+      if (res.writableEnded || res.destroyed) return
       res.writeHead(200, { 'content-type': type, 'content-encoding': 'gzip', vary: 'accept-encoding', 'content-length': String(gz.length), 'x-content-type-options': 'nosniff', 'cache-control': cacheControl })
       res.end(head ? undefined : gz)
       return
@@ -461,25 +466,26 @@ export class RemoteServer {
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null') as unknown } catch { this.fail(res, 400, 'invalid_args'); return undefined }
   }
 
-  private send(res: ServerResponse, status: number, type: string, body: string, headers: Record<string, string> = {}, req?: IncomingMessage): void {
+  private async send(res: ServerResponse, status: number, type: string, body: string, headers: Record<string, string> = {}, req?: IncomingMessage): Promise<void> {
     let data: Buffer = Buffer.from(body, 'utf8')
     const extra: Record<string, string> = { ...headers }
     if (data.length >= 1024 && this.acceptsGzip(req) && this.compressible(type)) {
-      data = gzipSync(data, { level: 6 })
+      data = await gzipAsync(data, { level: 6 })
       extra['content-encoding'] = 'gzip'
       extra['vary'] = 'accept-encoding'
     }
+    if (res.writableEnded || res.destroyed) return
     res.writeHead(status, { 'content-type': type, 'content-length': String(data.length), 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', ...extra })
     res.end(data)
   }
 
-  private json(res: ServerResponse, status: number, value: unknown, headers: Record<string, string> = {}): void {
-    this.send(res, status, 'application/json; charset=utf-8', JSON.stringify(value), { 'cache-control': 'no-store', ...headers })
+  private json(res: ServerResponse, status: number, value: unknown, headers: Record<string, string> = {}): Promise<void> {
+    return this.send(res, status, 'application/json; charset=utf-8', JSON.stringify(value), { 'cache-control': 'no-store', ...headers })
   }
 
   private fail(res: ServerResponse, status: number, code: string): void {
     if (res.headersSent) { res.end(); return }
-    this.json(res, status, { ok: false, error: { message: code, code } })
+    void this.json(res, status, { ok: false, error: { message: code, code } })
   }
 }
 

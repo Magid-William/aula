@@ -18,7 +18,7 @@ import { seedDemoAutomations } from '@main/services/automations/demo'
 import { AulaError } from '@main/services/errors'
 import { getSettings, onSettingsChange } from '@main/services/settings'
 import { onCalendarChange } from '@main/services/calendar'
-import { onCourseChanged } from '@main/services/store'
+import { onCourseChanged, onProgressChanged } from '@main/services/store'
 import { log } from '@main/services/log'
 import { getLibrary } from '@main/services/store'
 import { addCourseDocument } from '@main/services/documents/saving'
@@ -234,4 +234,5 @@ export function startBackground(): void {
   })
   onCalendarChange(() => { center.invalidateEvents(); void center.tick(); studyReminders().poke() })
   onCourseChanged(() => studyReminders().poke())
+  onProgressChanged(() => studyReminders().poke())
 }

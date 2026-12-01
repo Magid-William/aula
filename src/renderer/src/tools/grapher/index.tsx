@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import { Eye, EyeOff, Home, Minus, MoreHorizontal, Pause, Play, Plus, Trash2 } from 'lucide-react'
 import { Button, Card, IconButton, Menu, Slider, cx, focusRing, focusWithinRing, spring, useTheme } from '@renderer/design'
+import { useAmbient } from '@renderer/design/ambient'
 import { derivative } from '@engine/math/algebra/derivative'
 import { Tex } from '../shared/Tex'
 import { formatNumber, localizeTex, niceTicks, parseNumber } from '../shared/lib/num'
@@ -81,7 +82,9 @@ export default function GrapherTool(_props: ToolProps) {
   const [viewport, setViewport] = useState<Viewport | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
   const [playing, setPlaying] = useState<string | null>(null)
+  const [animValue, setAnimValue] = useState<{ name: string; v: number } | null>(null)
   const [size, setSize] = useState({ w: 800, h: 560 })
+  const ambient = useAmbient('activity')
 
   const compiled = useMemo(() => new Map(saved.fns.map((f) => [f.id, compileFn(f.kind, f.a, f.b)])), [saved.fns])
   const selected = saved.fns.find((f) => f.id === saved.selected) ?? saved.fns[0] ?? null
@@ -97,7 +100,11 @@ export default function GrapherTool(_props: ToolProps) {
     if (missing.length) setSaved((s) => ({ ...s, params: { ...s.params, ...Object.fromEntries(missing.map((n) => [n, { v: 1, min: -5, max: 5 }])) } }))
   }, [paramNames, saved.params, setSaved])
 
-  const env = useMemo<Env>(() => Object.fromEntries(Object.entries(saved.params).map(([k, p]) => [k, p.v])), [saved.params])
+  const env = useMemo<Env>(() => {
+    const out: Env = Object.fromEntries(Object.entries(saved.params).map(([k, p]) => [k, p.v]))
+    if (animValue && animValue.name in out) out[animValue.name] = animValue.v
+    return out
+  }, [saved.params, animValue])
   const colorOf = useCallback((f: FnState) => seriesColor(f.slot, dark), [dark])
   const nameOf = useCallback((f: FnState) => NAMES[Math.max(0, saved.fns.findIndex((x) => x.id === f.id)) % NAMES.length], [saved.fns])
   const range = useDeferredValue(rangeOf(viewport ?? defaultViewport(size.w), size.w, size.h))
@@ -114,33 +121,44 @@ export default function GrapherTool(_props: ToolProps) {
   const remove = (id: string) => setSaved((s) => ({ ...s, fns: s.fns.filter((f) => f.id !== id), selected: s.selected === id ? null : s.selected }))
   const setParam = (n: string, patch: Partial<ParamState>) => setSaved((s) => ({ ...s, params: { ...s.params, [n]: { ...(s.params[n] ?? { v: 1, min: -5, max: 5 }), ...patch } } }))
 
-  // animar un parámetro: va y viene entre su mínimo y su máximo
+  // animar un parámetro: actualiza estado en memoria sin escribir a localStorage a 60–120 Hz; guarda al pausar o desmontar
+  const paramsRef = useRef(saved.params)
+  paramsRef.current = saved.params
   useEffect(() => {
-    if (!playing) return
+    if (!playing || !ambient) return
+    const init = paramsRef.current[playing]
+    if (!init) return
     let raf = 0
     let last = performance.now()
     let dir = 1
+    let cur = init.v
     const step = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
-      setSaved((s) => {
-        const p = s.params[playing]
-        if (!p) return s
-        let v = p.v + dir * dt * (p.max - p.min) * 0.22
-        if (v > p.max) {
-          v = p.max
-          dir = -1
-        } else if (v < p.min) {
-          v = p.min
-          dir = 1
-        }
-        return { ...s, params: { ...s.params, [playing]: { ...p, v: Math.round(v * 1000) / 1000 } } }
-      })
+      const p = paramsRef.current[playing]
+      if (!p) return
+      let v = cur + dir * dt * (p.max - p.min) * 0.22
+      if (v > p.max) {
+        v = p.max
+        dir = -1
+      } else if (v < p.min) {
+        v = p.min
+        dir = 1
+      }
+      cur = Math.round(v * 1000) / 1000
+      setAnimValue({ name: playing, v: cur })
       raf = requestAnimationFrame(step)
     }
     raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
-  }, [playing, setSaved])
+    return () => {
+      cancelAnimationFrame(raf)
+      setAnimValue(null)
+      setSaved((s) => {
+        const p = s.params[playing]
+        return p ? { ...s, params: { ...s.params, [playing]: { ...p, v: cur } } } : s
+      })
+    }
+  }, [playing, ambient, setSaved])
 
   return (
     <div className="grid gap-4 @4xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
@@ -200,7 +218,18 @@ export default function GrapherTool(_props: ToolProps) {
                 return (
                   <div key={n} className="flex items-end gap-2">
                     <div className="flex-1 min-w-0">
-                      <Slider label={<Tex tex={n} />} min={p.min} max={p.max} step={(p.max - p.min) / 200} value={p.v} onChange={(v) => setParam(n, { v })} format={(v) => formatNumber(v, { comma, sig: 3, maxDecimals: 2 })} />
+                      <Slider
+                        label={<Tex tex={n} />}
+                        min={p.min}
+                        max={p.max}
+                        step={(p.max - p.min) / 200}
+                        value={animValue?.name === n ? animValue.v : p.v}
+                        onChange={(v) => {
+                          if (playing === n) setPlaying(null)
+                          setParam(n, { v })
+                        }}
+                        format={(v) => formatNumber(v, { comma, sig: 3, maxDecimals: 2 })}
+                      />
                     </div>
                     <IconButton label={playing === n ? t('common.pause') : t('grapher.animate')} size="sm" active={playing === n} onClick={() => setPlaying((x) => (x === n ? null : n))}>
                       {playing === n ? <Pause size={14} /> : <Play size={14} />}
