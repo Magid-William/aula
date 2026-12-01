@@ -59,7 +59,7 @@ beforeAll(async () => {
 
   const { handle } = await import('../rpc')
   const note = (method: string) => (args: unknown, ctx: { remote?: { deviceId: string } }) => { seen.push({ method, args, device: ctx.remote?.deviceId }); return { src: 'aula-asset://pack/curso/assets/fig.png' } }
-  for (const m of ['courses.list', 'chat.send', 'create.addFiles', 'documents.import', 'settings.update', 'ai.setKey', 'ai.configure', 'ai.choose', 'ai.choices', 'memory.add', 'memory.forget', 'memory.clear', 'memory.export', 'data.deleteAll', 'data.exportAll']) handle(m as never, note(m) as never)
+  for (const m of ['courses.list', 'chat.send', 'create.addFiles', 'documents.import', 'settings.update', 'ai.setKey', 'ai.configure', 'ai.choose', 'ai.choices', 'lmstudio.setPort', 'lmstudio.load', 'memory.add', 'memory.forget', 'memory.clear', 'memory.export', 'data.deleteAll', 'data.exportAll', 'platforms.add']) handle(m as never, note(m) as never)
 
   const { DeviceRegistry } = await import('@main/services/remote/devices')
   const { UploadStore } = await import('@main/services/remote/uploads')
@@ -494,6 +494,30 @@ describe('servidor remoto en Windows: mismos controles que en Mac, sin propietar
     emit('remote.changed' as never, { pairing: { code: '989898' } } as never)
     emit('calendar.changed' as never, {} as never)
     expect(await until(r, 'calendar.changed')).not.toContain('989898')
+    await r.cancel()
+  })
+
+  it('el permiso opcional manageAI en Windows habilita gestión de IA/LM Studio sin abrir plataformas ni borrado de datos', async () => {
+    const c = await pair(false)
+    const dev = reg.list().at(-1)!
+    expect(reg.setManageAI(dev.id, true)).toBe(true)
+    const page = await (await fetch(wurl + '/', { headers: { cookie: c } })).text()
+    expect(page).toContain('<meta name="aula-ai-admin" content="1">')
+    expect(page).not.toContain('aula-device')
+    seen = []
+    const okKey = await (await fetch(wurl + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', cookie: c }, body: JSON.stringify({ method: 'ai.setKey', args: { providerId: 'deepseek', key: 'sk-1234567890abcdef' } }) })).json() as { ok: boolean }
+    expect(okKey.ok).toBe(true)
+    const okPort = await (await fetch(wurl + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', cookie: c }, body: JSON.stringify({ method: 'lmstudio.setPort', args: { port: 1235 } }) })).json() as { ok: boolean }
+    expect(okPort.ok).toBe(true)
+    const deniedData = await (await fetch(wurl + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', cookie: c }, body: JSON.stringify({ method: 'data.deleteAll' }) })).json() as { ok: boolean; error?: { code: string } }
+    expect(deniedData.error?.code).toBe('forbidden')
+    const deniedPlatform = await (await fetch(wurl + '/rpc', { method: 'POST', headers: { 'content-type': 'application/json', cookie: c }, body: JSON.stringify({ method: 'platforms.add', args: { url: 'https://campus.example' } }) })).json() as { ok: boolean; error?: { code: string } }
+    expect(deniedPlatform.error?.code).toBe('forbidden')
+    expect(seen.map((s) => s.method)).toEqual(['ai.setKey', 'lmstudio.setPort'])
+    // El evento dirigido de permisos llega solo al dispositivo concreto
+    const r = await open(c)
+    srv.notifyDevice(dev.id, 'remote.permissions', { manageAI: false })
+    expect(await until(r, 'remote.permissions')).toContain('"manageAI":false')
     await r.cancel()
   })
 })
