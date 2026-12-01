@@ -319,6 +319,10 @@ describe('modelos para elegir', () => {
       // Desde móvil (chooseAI) también se puede elegir modelo de Codex con razonamiento 'ultra'
       await chooseAI({ providerId: 'codex-cli', model: 'gpt-6.2-sol', reasoning: 'ultra' }, { deps })
       expect(getSettings().ai.providers.find((p) => p.id === 'codex-cli')).toMatchObject({ model: 'gpt-6.2-sol', reasoning: 'ultra' })
+      // Al cambiar a un modelo sin `ultra`, el razonamiento incompatible se reinicia a automático
+      await configureAI({ providerId: 'codex-cli', model: 'gpt-5.3-codex', activate: false }, { deps })
+      expect(getSettings().ai.providers.find((p) => p.id === 'codex-cli')).toMatchObject({ model: 'gpt-5.3-codex' })
+      expect(getSettings().ai.providers.find((p) => p.id === 'codex-cli')?.reasoning).toBeUndefined()
       // Un nivel que el modelo no soporta sigue rechazándose
       await expect(chooseAI({ providerId: 'codex-cli', model: 'gpt-5.3-codex', reasoning: 'ultra' }, { deps })).rejects.toMatchObject({ code: 'invalid_args' })
     } finally {

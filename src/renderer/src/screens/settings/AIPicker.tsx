@@ -80,6 +80,10 @@ export function AIPicker({ onChosen, compact, plain }: { onChosen?: (providerId:
   const local = useLocalDownload(detection?.recommendedModel?.id ?? null)
   const view = (id: string) => providers.find((p) => p.id === id)
   const reloadViews = () => void reload(true)
+  const claudeView = view('claude-cli')
+  const codexView = view('codex-cli')
+  const claudeReady = !!((claude?.installed && claude.loggedIn !== false) || claudeView?.available)
+  const codexReady = !!(detection?.codexManagedLoggedIn || codex?.loggedIn || codexView?.available)
   const lmstudioView = view('lmstudio')
   const lmstudioReady = !!lmstudio || !!lmstudioView?.available
   const lmstudioChatCount = lmstudio ? lmstudio.models.filter((m) => m.isChat).length : (lmstudioView?.models?.length ?? 0)
@@ -164,16 +168,16 @@ export function AIPicker({ onChosen, compact, plain }: { onChosen?: (providerId:
           <Option
             active={activeId === 'claude-cli'}
             title={t('ai.claude')}
-            detail={claude?.installed && claude.loggedIn !== false ? t('ai.claudeReady') : t('ai.claudeMissing')}
-            ready={!!claude?.installed && claude.loggedIn !== false}
-            action={claude?.installed ? () => void use('claude-cli') : undefined}
+            detail={claudeReady ? t('ai.claudeReady') : t('ai.claudeMissing')}
+            ready={claudeReady}
+            action={claude?.installed || claudeReady ? () => void use('claude-cli') : undefined}
             busy={busy === 'claude-cli'}
             logo="claude"
             extra={
-              claude?.installed && claude.loggedIn !== false ? (
+              claudeReady ? (
                 <>
-                  <ModelSelect provider={view('claude-cli')} allowDefault onChanged={reloadViews} />
-                  <ReasoningSelect provider={view('claude-cli')} onChanged={reloadViews} />
+                  <ModelSelect provider={claudeView} allowDefault onChanged={reloadViews} />
+                  <ReasoningSelect provider={claudeView} onChanged={reloadViews} />
                 </>
               ) : undefined
             }
@@ -181,20 +185,20 @@ export function AIPicker({ onChosen, compact, plain }: { onChosen?: (providerId:
           <Option
             active={activeId === 'codex-cli'}
             title={t('ai.chatgpt')}
-            detail={detection?.codexManagedLoggedIn || codex?.loggedIn ? t('ai.chatgptReady') : t('ai.chatgptConnect')}
-            ready={!!(detection?.codexManagedLoggedIn || codex?.loggedIn)}
+            detail={codexReady ? t('ai.chatgptReady') : t('ai.chatgptConnect')}
+            ready={codexReady}
             action={loginBusy ? undefined : () => {
               // desde un dispositivo (propietario de Aula como servidor o con permiso manageAI), con código de un solo uso
-              void (detection?.codexManagedLoggedIn || codex?.loggedIn ? use('codex-cli') : connectChatGPT(api.remote))
+              void (codexReady ? use('codex-cli') : connectChatGPT(api.remote))
             }}
-            actionLabel={detection?.codexManagedLoggedIn || codex?.loggedIn ? undefined : t('ai.chatgptConnect')}
+            actionLabel={codexReady ? undefined : t('ai.chatgptConnect')}
             busy={busy === 'codex-cli'}
             logo="chatgpt"
             extra={
-              detection?.codexManagedLoggedIn || codex?.loggedIn ? (
+              codexReady ? (
                 <>
-                  <ModelSelect provider={view('codex-cli')} allowDefault refreshable onChanged={reloadViews} />
-                  <ReasoningSelect provider={view('codex-cli')} onChanged={reloadViews} />
+                  <ModelSelect provider={codexView} allowDefault refreshable onChanged={reloadViews} />
+                  <ReasoningSelect provider={codexView} onChanged={reloadViews} />
                 </>
               ) : undefined
             }
@@ -653,7 +657,8 @@ function LocalCatalogDrawer({ open, onToggle, onChanged }: { open: boolean; onTo
   const select = async (modelId: string) => {
     setBusyId(`use:${modelId}`)
     try {
-      const alias = modelId.toLowerCase().replace(/[^a-z0-9._-]+/g, '-')
+      const base = modelId.startsWith('hf:') ? (modelId.slice(3).split('/').pop() ?? '') : modelId
+      const alias = Array.from(base.toLowerCase()).map((c) => (/[a-z0-9._-]/.test(c) ? c : '-')).join('') || 'modelo'
       await aiClient.configure({ providerId: 'aula-local', model: alias })
       onChanged()
     } catch (e) {

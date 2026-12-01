@@ -76,20 +76,22 @@ export function LMStudioPanel({
   const [results, setResults] = useState<LMStudioSearchResult[] | null>(null)
   const [dlJob, setDlJob] = useState<{ model: string; job: LMStudioDownloadJob } | null>(null)
   const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const aliveRef = useRef(true)
 
   const refreshStatus = async (force = true): Promise<LMStudioStatus | null> => {
     setLoading(true)
     try {
       const s = await lmstudioClient.status(force)
+      if (!aliveRef.current) return null
       setStatus(s)
       setPortDraft(String(s.port))
       if (s.needsKey) setShowToken(true)
       return s
     } catch (e) {
-      toast.error((e as Error).message)
+      if (aliveRef.current) toast.error((e as Error).message)
       return null
     } finally {
-      setLoading(false)
+      if (aliveRef.current) setLoading(false)
     }
   }
 
@@ -110,7 +112,9 @@ export function LMStudioPanel({
   }, [dlOpen, canManage])
 
   useEffect(() => {
+    aliveRef.current = true
     return () => {
+      aliveRef.current = false
       if (pollRef.current) clearTimeout(pollRef.current)
     }
   }, [])
@@ -226,8 +230,10 @@ export function LMStudioPanel({
 
   const pollDownload = (model: string, jobId: string) => {
     pollRef.current = setTimeout(async () => {
+      if (!aliveRef.current) return
       try {
         const job = await lmstudioClient.downloadStatus(jobId)
+        if (!aliveRef.current) return
         setDlJob({ model, job })
         if (job.status === 'downloading' || job.status === 'paused') {
           pollDownload(model, jobId)
@@ -236,10 +242,10 @@ export function LMStudioPanel({
           else if (job.status === 'already_downloaded') toast.info(t('ai.lmstudioPanel.downloadAlready'))
           else if (job.status === 'failed') toast.error(t('ai.lmstudioPanel.downloadFailed', { message: job.error ?? '' }))
           await refreshStatus(true)
-          onChanged()
+          if (aliveRef.current) onChanged()
         }
       } catch {
-        setDlJob(null)
+        if (aliveRef.current) setDlJob(null)
       }
     }, 1200)
   }
