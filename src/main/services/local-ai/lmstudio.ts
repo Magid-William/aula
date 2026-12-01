@@ -310,8 +310,16 @@ function sortLMStudioModels(models: LMStudioModel[]): LMStudioModel[] {
 function parseDownloadJob(raw: unknown): LMStudioDownloadJob {
   if (!isObj(raw)) throw new AulaError('other', tr('LM Studio devolvió una respuesta de descarga no válida.', 'LM Studio returned an invalid download response.'))
   const rawStatus = text(raw.status, 40)?.toLowerCase() ?? 'downloading'
-  const status: LMStudioDownloadJob['status'] =
-    rawStatus === 'completed' || rawStatus === 'paused' || rawStatus === 'failed' || rawStatus === 'already_downloaded' ? rawStatus : 'downloading'
+  let status: LMStudioDownloadJob['status']
+  if (rawStatus === 'completed' || rawStatus === 'paused' || rawStatus === 'failed' || rawStatus === 'already_downloaded') {
+    status = rawStatus
+  } else if (rawStatus === 'downloading' || rawStatus === 'queued' || rawStatus === 'starting' || rawStatus === 'pending') {
+    status = 'downloading'
+  } else {
+    // Estados terminales como 'cancelled' / 'canceled' / 'error' / 'not_found' cortan el polling en vez de quedar atascados
+    status = 'failed'
+  }
+  const errText = text(raw.error, 300) ?? (status === 'failed' && rawStatus !== 'failed' ? tr(`Descarga interrumpida (${rawStatus}).`, `Download stopped (${rawStatus}).`) : undefined)
   return compact<LMStudioDownloadJob>({
     jobId: text(raw.job_id, 120),
     status,
@@ -319,7 +327,7 @@ function parseDownloadJob(raw: unknown): LMStudioDownloadJob {
     downloadedBytes: parseByteCount(raw.downloaded_bytes, true),
     bytesPerSecond: finiteNonNeg(raw.bytes_per_second),
     estimatedCompletion: text(raw.estimated_completion, 60),
-    error: text(raw.error, 300)
+    error: errText
   })
 }
 
@@ -388,7 +396,7 @@ export class LMStudioService {
   }
 
   /** Estado completo de LM Studio en el puerto configurado (incluye modelos instalados aunque haya 0 cargados). */
-  async status(port = this.currentPort()): Promise<LMStudioStatus> {
+  async status(port = this.currentPort(), opts: { withAuth?: boolean } = {}): Promise<LMStudioStatus> {
     const app = this.installedApp()
     const baseURL = `http://127.0.0.1:${port}/v1`
     const base: Pick<LMStudioStatus, 'port' | 'baseURL' | 'cliAvailable' | 'appInstalled'> = {
@@ -398,7 +406,7 @@ export class LMStudioService {
       appInstalled: !!app?.app || !!app?.cli
     }
     const http = this.client(port, 2000)
-    const headers = this.authHeaders()
+    const headers = opts.withAuth === false ? {} : this.authHeaders()
 
     // 1. API nativa v1 (/api/v1/models) — LM Studio v0.4+
     try {
@@ -562,52 +570,63 @@ export class LMStudioService {
     }
 
     const app = this.installedApp()
-    if (before.apiVersion === 'v1') {
-      const http = this.client(port, 30_000)
-      const headers = this.authHeaders()
-      for (const instanceId of targets) {
-        try {
-          await http.json('/api/v1/models/unload', { method: 'POST', headers, body: { instance_id: instanceId } })
-        } catch (err) {
-          throw toLMStudioError(err, tr('No se pudo descargar el modelo de memoria en LM Studio.', 'Couldn’t unload the model from memory in LM Studio.'))
+    try {
+      if (before.apiVersion === 'v1') {
+        const http = this.client(port, 30_000)
+        const headers = this.authHeaders()
+        for (const instanceId of targets) {
+          try {
+            await http.json('/api/v1/models/unload', { method: 'POST', headers, body: { instance_id: instanceId } })
+          } catch (err) {
+            throw toLMStudioError(err, tr('No se pudo descargar el modelo de memoria en LM Studio.', 'Couldn’t unload the model from memory in LM Studio.'))
+          }
         }
+      } else if (app?.cli) {
+        const cliArgs = args.all ? ['unload', '--all'] : ['unload', args.model ?? args.instanceId ?? '']
+        const out = await this.runCLI(app.cli, cliArgs, 30_000)
+        if (!out?.exit || !exitSucceeded(out.exit)) {
+          throw new AulaError('other', tr('No se pudo descargar el modelo de memoria con la CLI de LM Studio.', 'Couldn’t unload the model with the LM Studio CLI.'))
+        }
+      } else if (targets.size > 0) {
+        throw new AulaError('unsupported', tr('Esta versión de LM Studio no permite descargar modelos por API (actualiza a LM Studio 0.4 o instala su CLI `lms`).', 'This version of LM Studio doesn’t support unloading via API (update to LM Studio 0.4 or install the `lms` CLI).'))
       }
-    } else if (app?.cli) {
-      const cliArgs = args.all ? ['unload', '--all'] : ['unload', args.model ?? args.instanceId ?? '']
-      const out = await this.runCLI(app.cli, cliArgs, 30_000)
-      if (!out?.exit || !exitSucceeded(out.exit)) {
-        throw new AulaError('other', tr('No se pudo descargar el modelo de memoria con la CLI de LM Studio.', 'Couldn’t unload the model with the LM Studio CLI.'))
-      }
-    } else if (targets.size > 0) {
-      throw new AulaError('unsupported', tr('Esta versión de LM Studio no permite descargar modelos por API (actualiza a LM Studio 0.4 o instala su CLI `lms`).', 'This version of LM Studio doesn’t support unloading via API (update to LM Studio 0.4 or install the `lms` CLI).'))
+    } finally {
+      invalidateAvailability('lmstudio')
     }
 
-    invalidateAvailability('lmstudio')
     return this.status(port)
   }
 
   /** Cambia el puerto loopback de LM Studio en Aula (y, si se pide y existe `lms`, reinicia el servidor local en ese puerto). */
   async setPort(raw: unknown): Promise<LMStudioStatus> {
     if (!isObj(raw)) throw invalidArgs(tr('Puerto no válido.', 'Invalid port.'))
+    const prevPort = this.currentPort()
     const port = parseLMStudioPort(raw.port)
     const restartServer = raw.restartServer === true
     const baseURL = `http://127.0.0.1:${port}/v1`
-    this.mutateSettings((s) => {
-      const list = [...(s.ai.providers ?? [])]
-      const i = list.findIndex((p) => p && p.id === 'lmstudio')
-      const entry = i >= 0 ? { ...list[i], baseURL } : { id: 'lmstudio', kind: 'lmstudio' as const, label: 'LM Studio', baseURL }
-      if (i >= 0) list[i] = entry
-      else list.push(entry)
-      s.ai.providers = list
-      return s
-    })
-    if (restartServer) {
-      const app = this.installedApp()
-      if (app?.cli) {
-        await this.runServerCommand(app.cli, 'restart', port)
+    try {
+      if (restartServer) {
+        const app = this.installedApp()
+        if (app?.cli) {
+          await this.runServerCommand(app.cli, 'restart', port)
+        }
       }
+      // Al cambiar de puerto (otro origen loopback), borramos el token guardado para no filtrarlo a otro servicio local
+      if (port !== prevPort) {
+        try { this.getSecrets().delete(aiKeyRef('lmstudio')) } catch { /* sin secreto */ }
+      }
+      this.mutateSettings((s) => {
+        const list = [...(s.ai.providers ?? [])]
+        const i = list.findIndex((p) => p && p.id === 'lmstudio')
+        const entry = i >= 0 ? { ...list[i], baseURL } : { id: 'lmstudio', kind: 'lmstudio' as const, label: 'LM Studio', baseURL }
+        if (i >= 0) list[i] = entry
+        else list.push(entry)
+        s.ai.providers = list
+        return s
+      })
+    } finally {
+      invalidateAvailability('lmstudio')
     }
-    invalidateAvailability('lmstudio')
     return this.status(port)
   }
 
@@ -618,7 +637,8 @@ export class LMStudioService {
     if (action !== 'start' && action !== 'stop' && action !== 'restart') {
       throw invalidArgs(tr('Acción de servidor no válida.', 'Invalid server action.'))
     }
-    const port = raw.port !== undefined ? parseLMStudioPort(raw.port) : this.currentPort()
+    const configuredPort = this.currentPort()
+    const port = raw.port !== undefined ? parseLMStudioPort(raw.port) : configuredPort
     const app = this.installedApp()
     if (!app?.cli) {
       throw new AulaError(
@@ -631,7 +651,7 @@ export class LMStudioService {
     }
     await this.runServerCommand(app.cli, action, port)
     invalidateAvailability('lmstudio')
-    return this.status(port)
+    return this.status(port, { withAuth: port === configuredPort })
   }
 
   private async runServerCommand(cli: string, action: LMStudioServerActionArgs['action'], port: number): Promise<void> {
@@ -639,9 +659,11 @@ export class LMStudioService {
       const stopped = await this.runCLI(cli, ['server', 'stop'], 15_000)
       if (action === 'stop' && (!stopped?.exit || !exitSucceeded(stopped.exit))) {
         const detail = text(stopped?.stderr.toString('utf8') || stopped?.stdout.toString('utf8'), 240)
-        // Si ya estaba detenido, no falla
-        if (detail && !/not running/i.test(detail)) {
-          throw new AulaError('other', tr(`No se pudo detener LM Studio: ${detail}`, `Couldn’t stop LM Studio: ${detail}`))
+        // Si ya estaba detenido, no falla; un fallo silencioso o timeout sí debe informarse
+        if (!detail || !/not running/i.test(detail)) {
+          throw new AulaError('other', detail
+            ? tr(`No se pudo detener LM Studio: ${detail}`, `Couldn’t stop LM Studio: ${detail}`)
+            : tr('No se pudo detener el servidor de LM Studio.', 'Couldn’t stop the LM Studio server.'))
         }
       }
     }
@@ -775,6 +797,10 @@ export class LMStudioService {
   }
 
   private selectLMStudioModel(model: string): void {
+    const existing = (this.readSettings().ai.providers ?? []).find((p) => p && p.id === 'lmstudio')
+    if (existing?.enabled === false) {
+      throw new AulaError('forbidden', tr('LM Studio está desactivado en los ajustes del equipo.', 'LM Studio is disabled in the host settings.'))
+    }
     this.mutateSettings((s) => {
       const list = [...(s.ai.providers ?? [])]
       const i = list.findIndex((p) => p && p.id === 'lmstudio')

@@ -12,10 +12,11 @@ import { tr } from '@shared/ai/i18n'
 import { importSourceIntoPack, type ImportOptions } from '../ingest'
 import { log } from '../log'
 import { rebuildCourseIndex, searchCourse } from '../search'
+import { writeJSONAtomic } from '../fs'
 import { getLibrary, SafePath, writeJSONFile } from '../store'
 import { withFileLock } from '../store/lock'
 import { DocumentAnnotationStore } from './annotations'
-import { assetUrl, documentsRoot, importsIndexPath, loadImports, locate, locatedImport, locatedSaved, locatedSource, modeFor, type LocatedDocument } from './locate'
+import { assetUrl, documentsRoot, importsIndexPath, loadImports, loadImportsForWrite, locate, locatedImport, locatedSaved, locatedSource, modeFor, type LocatedDocument } from './locate'
 import { courseDocumentsDir, listCourseDocuments, removeCourseDocument, savedDocumentPath } from './saving'
 
 // MARK: - Recientes
@@ -129,7 +130,7 @@ export function listLibrary(): DocumentLibrary {
 // MARK: - Importar
 
 function saveImports(items: SourceMeta[]): void {
-  writeJSONFile(importsIndexPath(), { version: 1, items: items.map(encodeSourceMeta) })
+  writeJSONAtomic(importsIndexPath(), { version: 1, items: items.map(encodeSourceMeta) }, true, { backup: true })
 }
 
 export interface ImportOutcome {
@@ -173,7 +174,7 @@ export async function importFiles(paths: string[], opts: { onProgress?: (name: s
       if (opts.language) options.language = opts.language
       const saved = await importSourceIntoPack(root, { type: 'file', path }, options)
       withFileLock(`${importsIndexPath()}.lock`, () => {
-        const all = loadImports().filter((m) => m.id !== saved.meta.id)
+        const all = loadImportsForWrite().filter((m) => m.id !== saved.meta.id)
         saveImports([...all, saved.meta])
       })
       out.imported.push(entryForLocated(locate({ kind: 'import', docId: saved.meta.id })))
@@ -192,7 +193,7 @@ export function removeDocument(ref: DocumentRef): void {
   if (ref.kind === 'import') {
     const dir = join(documentsRoot(), 'sources', SafePath.component(ref.docId))
     if (SafePath.isInside(dir, join(documentsRoot(), 'sources'))) rmSync(dir, { recursive: true, force: true })
-    withFileLock(`${importsIndexPath()}.lock`, () => saveImports(loadImports().filter((m) => m.id !== ref.docId)))
+    withFileLock(`${importsIndexPath()}.lock`, () => saveImports(loadImportsForWrite().filter((m) => m.id !== ref.docId)))
     try { rebuildCourseIndex(documentsRoot()) } catch { /* el índice se rehace al buscar */ }
   } else if (ref.kind === 'saved' && doc.store) {
     removeCourseDocument(ref.savedId, doc.store)

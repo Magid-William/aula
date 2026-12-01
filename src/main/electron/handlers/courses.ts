@@ -113,7 +113,7 @@ export function register(): void {
     if (path !== undefined) {
       if (!isAbsolute(path) || !PACK_EXTENSIONS.includes(extname(path).slice(1).toLowerCase())) throw invalidArgs(tr('Elige un archivo .aulapack', 'Choose an .aulapack file'))
       if (!existsSync(path) || !statSync(path).isFile()) throw new AulaError('not_found', tr('Ese archivo no existe', 'That file doesn’t exist'))
-      userFiles.check([path]) // solo uno que soltó o eligió el estudiante
+      userFiles.check([path], ctx.remote?.deviceId) // solo uno que soltó o eligió el estudiante
     } else {
       const opts: OpenDialogOptions = {
         title: words().importTitle, properties: ['openFile'],

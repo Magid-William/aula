@@ -13,7 +13,7 @@
 // La API es síncrona, como en Swift: una lectura-modificación-escritura no se intercala con otra del mismo proceso.
 // `pack.json`, `skills/*.json` y `progress.json` guardan su versión anterior (`.<nombre>.bak`): si el principal está dañado se
 // lee esa, y al reescribirlos se conservan las claves de primer nivel que esta versión no conoce.
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { IDs } from '@engine/base/ids'
@@ -22,7 +22,7 @@ import {
   encodeSkill, encodeSourceChunk, makeSkill, makeSkillRef, PACK_SCHEMA, skillCounts, trimAttempts, updateSkillTryIts,
   type ChatThread, type ItemID, type Pack, type Skill, type SourceChunk, type SourceMeta, type StudyProgress
 } from '@shared/schema'
-import { backupPath, writeFileAtomic } from '../fs'
+import { backupPath, renameOver, writeFileAtomic } from '../fs'
 import { log } from '../log'
 import type { ChangeHistory } from './history/changeHistory'
 import { ChangeContext } from './history/context'
@@ -190,19 +190,22 @@ export class PackStore {
     })
   }
 
-  /** Lee-modifica-guarda una habilidad (crea una vacía si no existe). */
+  /** Lee-modifica-guarda una habilidad (crea una vacía solo si aún no existe en disco). */
   updateSkill<T>(id: ItemID, body: (skill: Skill) => T, opts: { title?: string } = {}): T {
     return withFileLock(this.packLockPath, () => {
       let s: Skill
-      try {
-        s = this.loadSkill(id)
-      } catch {
+      const file = this.skillPath(id)
+      const missing = !existsSync(file) && !existsSync(backupPath(file))
+      if (missing) {
         // habilidad nueva: hereda título, resumen y objetivos del plan del curso (no el id como título)
         let ref
         try { ref = this.loadPack().skills.find((r) => r.id === id) } catch { ref = undefined }
         s = makeSkill({ id, title: opts.title ?? ref?.title ?? id, status: 'draft' })
         if (ref) { s.summary = ref.summary; s.objectives = [...ref.objectives]; s.prerequisites = [...ref.prerequisites] }
         if (s.summary === undefined) delete s.summary
+      } else {
+        // si ya existe pero falla por bloqueo transitorio o error de lectura, no pisamos la habilidad con un borrador vacío
+        s = this.loadSkill(id)
       }
       const r = body(s)
       s.updated = nowISO()
@@ -299,7 +302,16 @@ export class PackStore {
     if (originalPath) {
       const name = basename(originalPath)
       const dest = join(dir, name)
-      if (!existsSync(dest)) copyFileSync(originalPath, dest)
+      if (!existsSync(dest)) {
+        const tmp = join(dir, `.${name}.${randomBytes(4).toString('hex')}.tmp`)
+        try {
+          copyFileSync(originalPath, tmp)
+          renameOver(tmp, dest)
+        } catch (err) {
+          try { rmSync(tmp, { force: true }) } catch { /* nada */ }
+          throw err
+        }
+      }
       m.filename = name
     }
     writeJSONFile(this.chunksPath(m.id), chunks.map(encodeSourceChunk), false)

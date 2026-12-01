@@ -347,10 +347,10 @@ export async function configureAI(raw: unknown, opts: ServiceOptions = {}): Prom
       if (model !== undefined) {
         if (model) entry.model = model
         else delete entry.model
-        // Si al cambiar de modelo el razonamiento guardado ya no existe en el nuevo modelo (p. ej. `ultra`), vuelve a automático
+        // Si al cambiar de modelo el razonamiento guardado ya no existe (o el nuevo modelo no admite razonamiento), vuelve a automático
         if (reasoning === undefined && entry.reasoning && entry.reasoning !== 'auto' && before) {
           const nextCaps = reasoningFor(before, model || preset?.model || '')
-          if (nextCaps.efforts.length > 0 && !nextCaps.efforts.includes(entry.reasoning)) delete entry.reasoning
+          if (nextCaps.efforts.length === 0 || !nextCaps.efforts.includes(entry.reasoning)) delete entry.reasoning
         }
       }
       if (reasoning !== undefined) {

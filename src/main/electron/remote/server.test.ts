@@ -79,6 +79,7 @@ describe('servidor remoto', () => {
     })
     expect(await status({ host: 'evil.example' })).toBe(421) // otra página que apunta su nombre a 127.0.0.1
     expect(await status({ host: 'aula-mac', 'x-aula-proxy-key': 'otra' })).toBe(421)
+    expect(await status({ host: 'aula-mac', 'x-aula-proxy-key': 'é'.repeat(KEY.length) })).toBe(421)
     expect(await status({ host: 'aula-mac', 'x-aula-proxy-key': KEY })).toBe(200)
     expect(await status({})).toBe(200)
   })
@@ -204,6 +205,15 @@ describe('servidor remoto', () => {
     expect([whole.status, whole.headers.get('content-type'), await whole.text()]).toEqual([200, 'image/png', '0123456789'])
     const part = await get('/asset/pack/curso/assets/fig.png', { cookie, range: 'bytes=2-5' })
     expect([part.status, part.headers.get('content-range'), await part.text()]).toEqual([206, 'bytes 2-5/10', '2345'])
+    expect(part.headers.get('content-security-policy')).toContain('sandbox')
+    expect(part.headers.get('referrer-policy')).toBe('no-referrer')
+    // formatos web activos (.html/.js) nunca se sirven inline same-origin: van como descarga aislada
+    writeFileSync(join(base, 'Aula', 'Packs', 'curso', 'assets', 'evil.html'), '<script>alert(1)</script>')
+    const htmlAsset = await get('/asset/pack/curso/assets/evil.html', { cookie })
+    expect(htmlAsset.status).toBe(200)
+    expect(htmlAsset.headers.get('content-type')).toBe('application/octet-stream')
+    expect(htmlAsset.headers.get('content-disposition')).toBe('attachment')
+    expect(htmlAsset.headers.get('content-security-policy')).toContain('sandbox')
     expect((await get('/asset/pack/curso/assets/fig.png', { cookie, range: 'bytes=50-60' })).status).toBe(416)
     for (const bad of ['/asset/pack/curso/%2e%2e/%2e%2e/settings.json', '/asset/pack/..%2f..%2fsettings.json', '/asset/settings.json', '/asset/pack/curso/assets/no-existe.png'])
       expect((await get(bad, { cookie })).status, bad).toBe(404)

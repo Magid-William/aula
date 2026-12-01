@@ -60,5 +60,7 @@ declare module './contract' {
   interface RpcEvents {
     'remote.changed': RemoteStatus
     'remote.permissions': { manageAI: boolean }
+    'remote.connection': { online: boolean }
+    'remote.reconnected': Record<string, never>
   }
 }

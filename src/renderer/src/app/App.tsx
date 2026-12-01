@@ -125,6 +125,7 @@ export function App() {
         {!compact && sidebarOpen && <Sidebar />}
         <Sheet compact={compact} sidebarOpen={sidebarOpen}>
           {!immersive && <Bar compact={compact} sidebarOpen={sidebarOpen} />}
+          {remote && <RemoteOfflineBanner />}
           {!compact && !sidebarOpen && (
             <div className="pointer-events-none absolute bottom-3 left-3 z-20 flex flex-col gap-1 empty:hidden [&>*]:pointer-events-auto">
               <KeychainNotice collapsed />
@@ -314,12 +315,26 @@ function ScreenLayer({ layer, active, onGone, onEntered }: { layer: Layer; activ
       inert={!active}
     >
       <ScreenScopeContext.Provider value={scope}>
-        <ErrorBoundary>
+        <ErrorBoundary resetKey={layer.key} onGoHome={() => navigate({ name: 'home' })}>
           <Suspense fallback={<ScreenFallback />}>
             <Screen />
           </Suspense>
         </ErrorBoundary>
       </ScreenScopeContext.Provider>
+    </div>
+  )
+}
+
+/** Aviso discreto cuando se corta el enlace de eventos con el equipo host (vuelve a ocultarse solo al reconectar). */
+function RemoteOfflineBanner() {
+  const { t } = useTranslation('common')
+  const [offline, setOffline] = useState(false)
+  useEffect(() => api.on('remote.connection', (p) => setOffline(!p?.online)), [])
+  if (!offline) return null
+  return (
+    <div role="status" aria-live="polite" className="mx-auto mt-1 mb-1 flex items-center gap-2 rounded-full border border-line bg-surface2 px-3 py-1 t-footnote text-text2 shadow-[var(--e1)]">
+      <Spinner size={12} />
+      <span>{t('errors.reconnecting')}</span>
     </div>
   )
 }

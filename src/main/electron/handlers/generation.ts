@@ -9,6 +9,7 @@ import { platformInfo } from '@engine/platforms/model'
 import { invalidArgs } from '@main/services/errors'
 import { tr } from '@shared/ai/i18n'
 import { userFiles } from '@main/services/userFiles'
+import { registerShutdownHook } from '../shutdown'
 import { log } from '@main/services/log'
 import { createGenerationService, type GenerationService } from '@main/services/pipeline'
 import type { BrowserPage, PlatformAccess } from '@main/services/tools'
@@ -34,10 +35,10 @@ function str(o: Obj, key: string, max: number, required = true): string | undefi
 }
 
 /** Rutas de archivos que soltó o eligió el estudiante (las demás se rechazan: `userFiles`). */
-function paths(o: Obj): string[] {
+function paths(o: Obj, scope?: string): string[] {
   const v = o.paths
   if (!Array.isArray(v) || v.length > 200 || v.some((p) => typeof p !== 'string' || !p || p.length > 4096)) throw invalidArgs(tr('Archivos no válidos', 'Invalid files'))
-  return userFiles.check(v as string[])
+  return userFiles.check(v as string[], scope)
 }
 
 /** El navegador de Aula visto por las herramientas: una pestaña propia por ejecución, con las cuentas del estudiante. */
@@ -99,9 +100,9 @@ export function register(): void {
   service = s
   try { s.drafts.sweep() } catch { /* nada */ }
 
-  handle('create.addFiles', (args) => {
+  handle('create.addFiles', (args, ctx) => {
     const o = obj(args)
-    return s.drafts.addFiles(str(o, 'draftId', 64, false), paths(o))
+    return s.drafts.addFiles(str(o, 'draftId', 64, false), paths(o, ctx.remote?.deviceId))
   })
   handle('create.addText', (args) => {
     const o = obj(args)
@@ -145,5 +146,5 @@ export function register(): void {
   })
 
   // al salir, lo que estaba en marcha queda en pausa (se reanuda desde el monitor)
-  app.once('before-quit', () => { void s.shutdown().catch((err) => log.warn('[generation] al cerrar', err)) })
+  registerShutdownHook('generation', () => s.shutdown())
 }

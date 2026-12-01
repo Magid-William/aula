@@ -196,14 +196,18 @@ export class StudyReminders {
     return next ? next.at : now + 30 * MIN
   }
 
+  private gen = 0
+
   start(): void {
     if (this.started) return
     this.started = true
-    void this.loop()
+    const gen = ++this.gen
+    void this.loop(gen)
   }
 
   stop(): void {
     this.started = false
+    this.gen++
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
   }
@@ -211,16 +215,18 @@ export class StudyReminders {
   /** Vuelve a calcular (cambió la hora, un curso, el calendario o se despertó el ordenador). */
   poke(): void {
     if (!this.started) return
-    if (this.timer) clearTimeout(this.timer)
-    void this.loop()
+    if (this.timer) { clearTimeout(this.timer); this.timer = null }
+    const gen = ++this.gen
+    void this.loop(gen)
   }
 
-  private async loop(): Promise<void> {
-    if (!this.started) return
+  private async loop(gen: number): Promise<void> {
+    if (!this.started || gen !== this.gen) return
     try { await this.check() } catch (err) { log.warn('Recordatorios', err) }
-    if (!this.started) return
+    if (!this.started || gen !== this.gen) return
+    if (this.timer) clearTimeout(this.timer)
     const wait = Math.max(5_000, Math.min(15 * MIN, this.nextWake() - this.now() + 500))
-    this.timer = setTimeout(() => void this.loop(), wait)
+    this.timer = setTimeout(() => void this.loop(gen), wait)
     this.timer.unref?.()
   }
 }

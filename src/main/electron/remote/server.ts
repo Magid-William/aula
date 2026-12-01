@@ -23,7 +23,7 @@ import { toErrorInfo } from '@main/services/errors'
 import { log } from '@main/services/log'
 import type { AIRecipient } from '@shared/ai/recipient'
 import { tr } from '@shared/ai/i18n'
-import { APP_CSP, mimeFor, resolveAppUrl, resolveAssetUrl } from '../protocol'
+import { APP_CSP, ASSET_CSP, assetMimeFor, mimeFor, resolveAppUrl, resolveAssetUrl } from '../protocol'
 import { dispatchRemote, onEmit } from '../rpc'
 
 /** La cookie con la ficha del dispositivo. Cada instalación usa la suya (`aula_device_<id>`): un dispositivo que abre un Mac y
@@ -88,6 +88,9 @@ export class RemoteServer {
     if (this.server) return this.port
     const server = createServer((req, res) => { void this.route(req, res).catch((err) => { log.warn('[remoto] petición', err); this.fail(res, 500, 'internal') }) })
     server.keepAliveTimeout = 65_000
+    server.headersTimeout = 30_000
+    // subidas grandes por Tailscale (hasta 4 GB) pueden superar los 5 min por defecto de Node; el tamaño y las cabeceras siguen acotados
+    server.requestTimeout = 0
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
       server.listen(this.o.port ?? 0, '127.0.0.1', () => { server.off('error', reject); resolve() })
@@ -158,11 +161,17 @@ export class RemoteServer {
 
   // MARK: Quién llama
 
+  /** Compara dos secretos en tiempo constante comprobando longitud en bytes UTF-8 (evita RangeError con cabeceras Latin-1). */
+  private safeEqual(a: string, b: string): boolean {
+    const ab = Buffer.from(a, 'utf8')
+    const bb = Buffer.from(b, 'utf8')
+    return ab.length === bb.length && timingSafeEqual(ab, bb)
+  }
+
   /** ¿Llega por el proceso auxiliar de Tailscale (trae su clave)? */
   private viaTailnet(req: IncomingMessage): boolean {
     const got = req.headers[PROXY_KEY_HEADER]
-    const key = this.o.proxyKey
-    return typeof got === 'string' && got.length === key.length && timingSafeEqual(Buffer.from(got), Buffer.from(key))
+    return typeof got === 'string' && this.safeEqual(got, this.o.proxyKey)
   }
 
   /** Sin la clave del proceso auxiliar solo vale una petición a este mismo ordenador (corta el «DNS rebinding»). */
@@ -242,7 +251,7 @@ export class RemoteServer {
   private async admin(req: IncomingMessage, res: ServerResponse, path: string, method: string): Promise<void> {
     const admin = this.o.admin
     const auth = req.headers.authorization ?? ''
-    const ok = !!admin && !this.viaTailnet(req) && auth.startsWith('Bearer ') && auth.length - 7 === admin.token.length && timingSafeEqual(Buffer.from(auth.slice(7)), Buffer.from(admin.token))
+    const ok = !!admin && !this.viaTailnet(req) && auth.startsWith('Bearer ') && this.safeEqual(auth.slice(7), admin.token)
     if (!ok) return this.fail(res, 404, 'not_found')
     if (path === '/admin/status' && method === 'GET') return this.json(res, 200, { ok: true, value: admin.status() })
     if (path === '/admin/link' && method === 'POST') {
@@ -348,7 +357,22 @@ export class RemoteServer {
       if (!st.isFile()) throw new Error('no es un archivo')
       size = st.size
     } catch { return this.fail(res, 404, 'not_found') }
-    const headers: Record<string, string> = { 'content-type': mimeFor(file!), 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=60' }
+    const safe = assetMimeFor(file!)
+    const headers: Record<string, string> = {
+      'content-type': safe.type,
+      'accept-ranges': 'bytes',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': ASSET_CSP,
+      'referrer-policy': 'no-referrer',
+      'cache-control': 'private, max-age=60',
+      ...(safe.attachment ? { 'content-disposition': 'attachment' } : {})
+    }
+    const streamFile = (opts?: { start: number; end: number }): void => {
+      const stream = createReadStream(file!, opts)
+      stream.on('error', () => res.destroy())
+      res.once('close', () => { if (!stream.destroyed) stream.destroy() })
+      stream.pipe(res)
+    }
     const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '')
     if (range && (range[1] || range[2])) {
       const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
@@ -356,12 +380,12 @@ export class RemoteServer {
       if (!(start <= end) || start >= size) { res.writeHead(416, { 'content-range': `bytes */${size}` }); res.end(); return }
       res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(end - start + 1) })
       if (req.method === 'HEAD') { res.end(); return }
-      createReadStream(file!, { start, end }).on('error', () => res.destroy()).pipe(res)
+      streamFile({ start, end })
       return
     }
     res.writeHead(200, { ...headers, 'content-length': String(size) })
     if (req.method === 'HEAD') { res.end(); return }
-    createReadStream(file!).on('error', () => res.destroy()).pipe(res)
+    streamFile()
   }
 
   /** La interfaz: sus archivos tal cual; la página, con el puente delante y solo para un dispositivo emparejado. */
@@ -406,7 +430,10 @@ export class RemoteServer {
     }
     res.writeHead(200, { 'content-type': type, 'content-length': String(size), 'x-content-type-options': 'nosniff', 'cache-control': cacheControl })
     if (head) { res.end(); return }
-    createReadStream(file).on('error', () => res.destroy()).pipe(res)
+    const stream = createReadStream(file)
+    stream.on('error', () => res.destroy())
+    res.once('close', () => { if (!stream.destroyed) stream.destroy() })
+    stream.pipe(res)
   }
 
   // MARK: Utilidades
