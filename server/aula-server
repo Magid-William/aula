@@ -258,18 +258,24 @@ run() {
   fi
   if [ -n "$xvfb_pid" ]; then
     # Sin bare exec: al terminar Aula (también fuera de Docker/systemd) paramos Xvfb limpiamente
-    local aula_pid=""
-    cleanup_xvfb() {
-      if [ -n "$aula_pid" ]; then kill -TERM "$aula_pid" 2>/dev/null || true; wait "$aula_pid" 2>/dev/null || true; fi
-      kill -TERM "$xvfb_pid" 2>/dev/null || true
-      wait "$xvfb_pid" 2>/dev/null || true
+    local aula_pid="" rc=0 signaled=0
+    forward_signal() {
+      signaled=1
+      if [ -n "$aula_pid" ]; then kill -"$1" "$aula_pid" 2>/dev/null || true; fi
     }
-    trap 'cleanup_xvfb; exit 143' TERM
-    trap 'cleanup_xvfb; exit 130' INT
+    trap 'forward_signal TERM' TERM
+    trap 'forward_signal INT' INT
+    trap 'forward_signal HUP' HUP
     "$AULA_BIN" "${args[@]}" &
     aula_pid=$!
-    local rc=0
-    wait "$aula_pid" || rc=$?
+    # En bash, una señal atrapada interrumpe `wait` con >128 sin consumir el estado del hijo: volvemos a esperar su código real
+    while true; do
+      signaled=0
+      rc=0
+      wait "$aula_pid" || rc=$?
+      [ "$signaled" -eq 1 ] && [ "$rc" -gt 128 ] && continue
+      break
+    done
     kill -TERM "$xvfb_pid" 2>/dev/null || true
     wait "$xvfb_pid" 2>/dev/null || true
     exit "$rc"
