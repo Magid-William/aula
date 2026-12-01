@@ -57,6 +57,11 @@ export const api = {
   get owner(): boolean {
     return this.remote && (window.aula as { owner?: boolean } | undefined)?.owner === true
   },
+  /** ¿Puede administrar proveedores de IA, LM Studio y modelos locales del host? (ventana, propietario o permiso explícito). */
+  get manageAI(): boolean {
+    if (!this.remote) return true
+    return this.owner || (window.aula as { manageAI?: boolean } | undefined)?.manageAI === true
+  },
   /** ¿La Aula al otro lado es un servidor (sin Mac)? Cambia cómo se habla de ella («tu servidor», no «tu Mac»). */
   get server(): boolean {
     return this.remote && (window.aula as { server?: boolean } | undefined)?.server === true

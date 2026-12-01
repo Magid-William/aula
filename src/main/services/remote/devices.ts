@@ -22,6 +22,8 @@ export interface RemoteDevice {
   platform: string
   /** Hace de ventana de Aula como servidor (remote/policy.ts): solo con un código de propietario. */
   owner?: boolean
+  /** Permiso opcional concedido desde el equipo host para administrar IA (proveedores, claves en el host, LM Studio, modelos locales). */
+  manageAI?: boolean
   /** sha256 de la ficha. */
   tokenHash: string
   created: string
@@ -78,7 +80,17 @@ export class DeviceRegistry {
         const o = d as Partial<RemoteDevice>
         const consent = readConsent(o?.aiConsent)
         return typeof o?.id === 'string' && typeof o.tokenHash === 'string' && typeof o.name === 'string'
-          ? [{ id: o.id, name: o.name, platform: typeof o.platform === 'string' ? o.platform : 'web', tokenHash: o.tokenHash, created: o.created ?? new Date(0).toISOString(), lastSeen: o.lastSeen ?? new Date(0).toISOString(), ...(o.owner === true ? { owner: true } : {}), ...(consent ? { aiConsent: consent } : {}) }]
+          ? [{
+              id: o.id,
+              name: o.name,
+              platform: typeof o.platform === 'string' ? o.platform : 'web',
+              tokenHash: o.tokenHash,
+              created: o.created ?? new Date(0).toISOString(),
+              lastSeen: o.lastSeen ?? new Date(0).toISOString(),
+              ...(o.owner === true ? { owner: true } : {}),
+              ...(o.manageAI === true ? { manageAI: true } : {}),
+              ...(consent ? { aiConsent: consent } : {})
+            }]
           : []
       })
     } catch { this.devices = [] }
@@ -204,6 +216,16 @@ export class DeviceRegistry {
     return true
   }
 
+  /** Concede o retira el permiso de administrar proveedores de IA y modelos locales desde este dispositivo. */
+  setManageAI(id: string, enabled: boolean): boolean {
+    const device = this.devices.find((d) => d.id === id)
+    if (!device) return false
+    if (enabled) device.manageAI = true
+    else delete device.manageAI
+    this.save()
+    return true
+  }
+
   revoke(id: string): boolean {
     const before = this.devices.length
     this.devices = this.devices.filter((d) => d.id !== id)
@@ -223,5 +245,13 @@ export class DeviceRegistry {
 }
 
 function view(d: RemoteDevice): RemoteDeviceView {
-  return { id: d.id, name: d.name, platform: d.platform, created: d.created, lastSeen: d.lastSeen, ...(d.owner ? { owner: true } : {}) }
+  return {
+    id: d.id,
+    name: d.name,
+    platform: d.platform,
+    created: d.created,
+    lastSeen: d.lastSeen,
+    ...(d.owner ? { owner: true } : {}),
+    ...(d.manageAI ? { manageAI: true } : {})
+  }
 }

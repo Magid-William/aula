@@ -140,6 +140,13 @@ class RemoteAccess {
     return this.changed()
   }
 
+  setDevicePermissions(id: string, perms: { manageAI: boolean }): RemoteStatus {
+    if (this.devices.setManageAI(id, perms.manageAI)) {
+      this.server.notifyDevice(id, 'remote.permissions', { manageAI: perms.manageAI })
+    }
+    return this.changed()
+  }
+
   tailnetLogin(): RemoteStatus {
     const url = this.tailnet.status.authURL
     // solo la página de inicio de sesión de Tailscale, y en el navegador del sistema
@@ -262,7 +269,7 @@ class RemoteAccess {
 
 /** El dispositivo sin la marca de propietario. */
 function withoutOwner(d: RemoteDeviceView): RemoteDeviceView {
-  return { id: d.id, name: d.name, platform: d.platform, created: d.created, lastSeen: d.lastSeen }
+  return { id: d.id, name: d.name, platform: d.platform, created: d.created, lastSeen: d.lastSeen, ...(d.manageAI ? { manageAI: true } : {}) }
 }
 
 /** El componente de Tailscale: dentro de la app empaquetada o, en desarrollo, donde lo deja `native/tsnet/build.sh`. */

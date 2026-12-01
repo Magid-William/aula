@@ -18,6 +18,12 @@ export function register(): void {
     if (typeof args?.id !== 'string' || !/^[0-9a-f]{6,32}$/.test(args.id)) throw invalidArgs('Dispositivo no válido')
     return remote.revoke(args.id)
   })
+  handle('remote.setDevicePermissions', (args) => {
+    if (typeof args?.id !== 'string' || !/^[0-9a-f]{6,32}$/.test(args.id) || typeof args?.manageAI !== 'boolean') {
+      throw invalidArgs('Permisos de dispositivo no válidos')
+    }
+    return remote.setDevicePermissions(args.id, { manageAI: args.manageAI })
+  })
   handle('remote.tailnetLogin', () => remote.tailnetLogin())
   handle('remote.tailnetLogout', () => remote.tailnetLogout())
   void remote.init()

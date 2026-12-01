@@ -44,6 +44,7 @@ export const REMOTE_BRIDGE_JS = String.raw`(function () {
     try { var m = document.querySelector('meta[name="' + name + '"]'); return m ? m.getAttribute('content') : null } catch (err) { return null }
   }
   var owner = meta('aula-device') === 'owner'
+  var manageAI = owner || meta('aula-ai-admin') === '1'
   var host = meta('aula-host') || 'mac'
   var server = host === 'server'
   var windows = host === 'windows'
@@ -55,6 +56,9 @@ export const REMOTE_BRIDGE_JS = String.raw`(function () {
     return String(lang).toLowerCase().indexOf('es') === 0 ? es : en
   }
   function deliver(event, payload) {
+    if (event === 'remote.permissions' && payload && typeof payload.manageAI === 'boolean' && window.aula) {
+      window.aula.manageAI = owner || payload.manageAI
+    }
     var set = listeners[event]
     if (!set) return
     set.slice().forEach(function (fn) { try { fn(payload) } catch (err) { console.error('[aula] listener ' + event, err) } })
@@ -98,6 +102,7 @@ export const REMOTE_BRIDGE_JS = String.raw`(function () {
     platform: android ? 'android' : wide ? 'ipados' : 'ios',
     remote: true,
     owner: owner,
+    manageAI: manageAI,
     server: server,
     host: host,
     appStore: false,
