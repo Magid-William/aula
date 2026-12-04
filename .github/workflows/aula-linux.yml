@@ -32,8 +32,11 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
+          tracked_version=$(tr -d '[:space:]' < VERSION)
+          echo "package.json version: $version"
+          echo "VERSION file: $tracked_version"
+          test "$version" = "$tracked_version" || { echo "package.json and VERSION differ: $version != $tracked_version" >&2; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          test "$version" = "0.2.9" || { echo "Expected 0.2.9, got $version" >&2; exit 1; }
           echo "Building Aula $version for linux/arm64"
 
       - name: Apply the personal patches

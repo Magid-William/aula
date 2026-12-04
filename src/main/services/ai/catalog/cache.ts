@@ -30,7 +30,7 @@ function cacheDir(): string | null {
 }
 
 const safeName = (id: string) => id.replace(/[^A-Za-z0-9._-]/g, '_')
-const signatureOf = (c: ProviderConfig) => `${c.kind}|${c.baseURL ?? ''}`
+const signatureOf = (c: ProviderConfig) => (c.executable ? `${c.kind}|${c.baseURL ?? ''}|${c.executable}` : `${c.kind}|${c.baseURL ?? ''}`)
 
 function readCache(id: string): CacheFile | null {
   const mem = memory.get(id)
@@ -84,6 +84,18 @@ export async function providerCatalog(config: ProviderConfig, opts: CatalogOptio
 export function cachedCatalog(config: ProviderConfig): ModelCatalog | null {
   const c = readCache(config.id)
   return c && c.signature === signatureOf(config) ? c.catalog : null
+}
+
+/** La copia guardada si sigue vigente (para catálogos de API o de CLI). */
+export function freshCachedCatalog(config: ProviderConfig, ttlMs = CATALOG_TTL_MS, now = Date.now()): ModelCatalog | null {
+  const c = cachedCatalog(config)
+  if (!c || (c.source !== 'api' && c.source !== 'cli')) return null
+  return now - c.fetchedAt < ttlMs ? c : null
+}
+
+/** Guarda un catálogo obtenido (p. ej. de una CLI) en memoria y en disco. */
+export function writeCatalogCache(config: ProviderConfig, catalog: ModelCatalog): void {
+  writeCache(config.id, { schema: 1, signature: signatureOf(config), catalog })
 }
 
 /** Para pruebas. */

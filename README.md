@@ -115,7 +115,7 @@ page) helps other students find it.</sub>
   it: it's signed with an Apple Developer ID and notarized.
 - **Linux** x64 and ARM64: the `.AppImage` (`chmod +x` it, then open it) or, on x64, the `.deb`
   (`sudo apt install ./Aula-<version>-linux-amd64.deb`).
-- **Android** 8 or later: `Aula-<version>-android.apk`, a window to Aula running on your Mac or on
+- **Android** 8 or later: `Aula-<version>-android.apk`, a window to Aula running on your Mac, Windows PC, Linux computer or
   [your own server](docs/SERVER.md) (see [Devices](docs/DEVICES.md)).
 
 The first time, Aula asks your name, helps you [pick an AI](#pick-an-ai) and gives you example courses to try. It
