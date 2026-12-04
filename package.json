@@ -84,6 +84,7 @@
     "zustand": "5.0.16"
   },
   "overrides": {
+    "tar": "8.1.2",
     "katex": "$katex",
     "cross-spawn": "^7.1.0",
     "app-builder-lib@26.18.0": {
